@@ -10,7 +10,9 @@ services:
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
       MSSQL_PID: "Express"
       MSSQL_MEMORY_LIMIT_MB: "1200"
-    # KHONG publish port ra host (chi giao tiep noi bo trong Docker network)
+    ports:
+      # Chi bind loopback 127.0.0.1 (khong lo ra LAN/Internet), dung cong 1434 de tranh dung DB Dev (1433)
+      - "127.0.0.1:1434:1433"
     volumes:
       - imm_selfhost_sqlserver_data:/var/opt/mssql
       - ${BACKUP_DIR:-C:/ImmBackups}:/var/opt/mssql/backup
