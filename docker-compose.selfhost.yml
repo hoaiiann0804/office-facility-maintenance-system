@@ -77,8 +77,11 @@ services:
     container_name: imm-web-selfhost
     restart: unless-stopped
     ports:
-      # Chi bind localhost cho cloudflared tro vao
-      - "127.0.0.1:5173:80"
+      # [TÁCH CỔNG GIỮA SELFHOST VÀ DEVELOPMENT]:
+      # - Giữ cổng mặc định 5173 cho Vite Dev Server (cùng nguyên tắc DB Dev giữ 1433, DB Selfhost dùng 1434).
+      # - Bản Selfhost chạy ngầm 24/7 chỉ bind loopback 127.0.0.1 ở cổng riêng 5180 để Cloudflare Tunnel trỏ vào,
+      #   tránh chiếm cổng 5173 khi chạy song song môi trường Development hoặc các dự án Vite khác.
+      - "127.0.0.1:${SELFHOST_WEB_PORT:-5180}:80"
     depends_on:
       api-selfhost:
         condition: service_healthy
