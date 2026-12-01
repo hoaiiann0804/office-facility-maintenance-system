@@ -146,7 +146,6 @@ foreach ($repo in @("imm-api", "imm-web")) {
 }
 docker image prune -f | Out-Null
 
-$SelfhostWebPort = Get-EnvValue -Path $EnvFile -Key "SELFHOST_WEB_PORT" -Default "5180"
-Write-Host "[Deploy] THANH CONG! Phien ban $NewTag dang chay tai http://127.0.0.1:$SelfhostWebPort" -ForegroundColor Green
+Write-Host "[Deploy] THANH CONG! Phien ban $NewTag dang chay tai http://127.0.0.1:5173" -ForegroundColor Green
 docker system df
 

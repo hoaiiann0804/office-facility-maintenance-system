@@ -39,10 +39,6 @@ public static class ServiceCollectionExtensions
         // AddDbContext mặc định tạo context Scoped. Store của Maintenance và gateway của Equipment
         // vì thế nhận cùng một instance trong request; use case đổi trạng thái chỉ SaveChanges một lần
         // để Ticket, Equipment, vendor log và history commit/rollback cùng nhau trong SQL Server.
-        // [LƯU Ý VỀ TRANSIENT RETRY]: Chủ đích KHÔNG bật EnableRetryOnFailure() toàn cục ở đây vì hệ thống có
-        // các luồng dùng manual transaction (BeginTransactionAsync tại SlaMonitorWorker, GoogleLoginHandler,
-        // ConfirmAttachmentHandler) sẽ xung đột với SqlServerRetryingExecutionStrategy. Thay vào đó, việc chờ
-        // SQL Server container khởi động/recovery được xử lý bằng vòng lặp retry riêng lúc Startup ở ApplicationBuilderExtensions.
         services.AddDbContext<AppDbContext>(options =>
             // Migration vẫn được quản lý trong API host; DbContext/mapping chuyển sang Persistence.
             // Ghi rõ assembly để EF runtime và dotnet ef tiếp tục tìm đúng lịch sử migration hiện có.
