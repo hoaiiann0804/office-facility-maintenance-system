@@ -13,7 +13,7 @@ catch (FileNotFoundException)
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddApplicationServices(builder.Configuration);
+builder.Services.AddApplicationServices(builder.Configuration, builder.Environment.IsDevelopment());
 
 var app = builder.Build();
 

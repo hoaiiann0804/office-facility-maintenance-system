@@ -45,10 +45,11 @@ public static class ApplicationBuilderExtensions
 
                 // [PHÂN TÁCH TÀI KHOẢN QUICK LOGIN GIỮA DEVELOPMENT VÀ PRODUCTION]:
                 // - Ở Development: Seed bộ tài khoản Dev (*@test.com).
-                // - Ở Production (khi DemoMode:Enabled = true): Seed bộ tài khoản Demo riêng của Production (demo.*@office.vn).
+                // - Ở môi trường demo tách biệt (DemoMode:Enabled = true): nạp fixture persona và ticket mẫu.
+                // - Production phục vụ người dùng thật mặc định không seed dữ liệu demo.
                 var isProduction = !app.Environment.IsDevelopment();
                 var includeDemoData = app.Environment.IsDevelopment() ||
-                                      app.Configuration.GetValue<bool>("DemoMode:Enabled", true);
+                                      app.Configuration.GetValue<bool>("DemoMode:Enabled", false);
                 await SeedData.InitializeAsync(dbContext, includeDemoData, isProduction);
                 app.Logger.LogInformation(
                     "Database migrations and seed data initialized successfully on attempt {Attempt}/{MaxAttempts} (IsProduction: {IsProduction}, IncludeDemoData: {IncludeDemoData}).",
@@ -80,6 +81,7 @@ public static class ApplicationBuilderExtensions
         app.UseForwardedHeaders();
         app.UseCors(ServiceCollectionExtensions.FrontendCorsPolicyName);
         app.UseAuthentication();
+        app.UseRateLimiter();
         app.UseAuthorization();
 
         // [FULLSTACKHERO MINIMAL API ENDPOINT PIPELINE]

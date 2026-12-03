@@ -1,4 +1,5 @@
 using InternalMaintenance.Identity.Infrastructure.Features.Auth.ChangePassword;
+using InternalMaintenance.Identity.Infrastructure.Features.Auth.DemoSession;
 using InternalMaintenance.Identity.Infrastructure.Features.Auth.GetCurrentUser;
 using InternalMaintenance.Identity.Infrastructure.Features.Auth.GoogleLogin;
 using InternalMaintenance.Identity.Infrastructure.Features.Auth.Login;
@@ -30,6 +31,7 @@ public static class IdentityEndpoints
             .WithTags("Auth");
 
         authGroup.MapLoginEndpoint();
+        authGroup.MapDemoSessionEndpoint();
         authGroup.MapGoogleLoginEndpoint();
         authGroup.MapSwitchRoleEndpoint();
         authGroup.MapGetCurrentUserEndpoint();

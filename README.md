@@ -345,6 +345,7 @@ InternalMaintenanceManagement.slnx
 │       ├── pages/                     # Route pages (Dashboard, Tickets, Reports, ...)
 │       └── shared/                    # Axios client, OpenAPI generated types, helpers
 ├── deploy/                            # Production deployment scripts & configs
+│   └── DEMO-RUNBOOK.md                # Isolated public demo deployment and reset
 ├── docs/                              # Architecture plans, gap analyses & refactor logs
 ├── sql/                               # Database maintenance & repair SQL scripts
 ├── src/
@@ -368,6 +369,8 @@ InternalMaintenanceManagement.slnx
 │   └── Reporting.Tests/               # Reporting & analytics unit tests
 ├── docker-compose.yml                 # SQL Server 2022 for Development
 ├── docker-compose.prod.yml            # Resource-tuned SQL Server 2022 for Production
+├── docker-compose.selfhost.yml        # Self-host production stack
+├── docker-compose.demo.yml            # Isolated public demo stack (separate DB/volume)
 └── .env.example                       # Environment variables template
 ```
 

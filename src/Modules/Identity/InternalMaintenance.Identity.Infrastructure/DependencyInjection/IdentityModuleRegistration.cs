@@ -1,6 +1,7 @@
 using InternalMaintenance.Identity.Application;
 using InternalMaintenance.Identity.Contracts;
 using InternalMaintenance.Identity.Infrastructure.Features.Auth.ChangePassword;
+using InternalMaintenance.Identity.Infrastructure.Features.Auth.DemoSession;
 using InternalMaintenance.Identity.Infrastructure.Features.Auth.Common;
 using InternalMaintenance.Identity.Infrastructure.Features.Auth.GetCurrentUser;
 using InternalMaintenance.Identity.Infrastructure.Features.Auth.GoogleLogin;
@@ -30,6 +31,7 @@ public static class IdentityModuleRegistration
 
         // 7 Vertical Slice Handlers cho phân hệ Auth
         services.AddScoped<LoginHandler>();
+        services.AddScoped<DemoSessionHandler>();
         services.AddScoped<GoogleLoginHandler>();
         services.AddScoped<SwitchRoleHandler>();
         services.AddScoped<GetCurrentUserHandler>();

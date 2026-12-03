@@ -13,11 +13,14 @@ using InternalMaintenance.Api.Modules.Reports;
 using InternalMaintenance.Api.Services;
 using InternalMaintenance.Api.Services.Implementation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
+using System.Threading.RateLimiting;
 
 namespace InternalMaintenance.Api.Extensions;
 
@@ -27,7 +30,8 @@ public static class ServiceCollectionExtensions
 
     public static IServiceCollection AddApplicationServices(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        bool isDevelopment = false)
     {
         var connectionString = configuration.GetConnectionString("DefaultConnection");
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -66,32 +70,17 @@ public static class ServiceCollectionExtensions
             .GetSection("Cors:AllowedOrigins")
             .Get<string[]>() ?? [];
 
-        // Hỗ trợ linh hoạt tất cả các tên miền Vercel (Production & Preview) và Localhost
+        // Production/demo stacks trust only explicitly configured origins. Local development may
+        // use localhost; broad preview/tunnel suffix matching would cross the demo/production boundary.
         services.AddCors(options =>
         {
             options.AddPolicy(FrontendCorsPolicyName, policy =>
             {
                 policy.SetIsOriginAllowed(origin =>
-                {
-                    if (string.IsNullOrWhiteSpace(origin)) return false;
-                    try
-                    {
-                        var uri = new Uri(origin);
-                        var host = uri.Host;
-                        return host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
-                               host.Equals("shopmini.io.vn", StringComparison.OrdinalIgnoreCase) ||
-                               host.EndsWith(".shopmini.io.vn", StringComparison.OrdinalIgnoreCase) ||
-                               host.EndsWith(".vercel.app", StringComparison.OrdinalIgnoreCase) ||
-                               host.EndsWith(".trycloudflare.com", StringComparison.OrdinalIgnoreCase) ||
-                               host.EndsWith(".ngrok-free.app", StringComparison.OrdinalIgnoreCase) ||
-                               host.EndsWith(".ngrok.io", StringComparison.OrdinalIgnoreCase) ||
-                               allowedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase);
-                    }
-                    catch
-                    {
-                        return false;
-                    }
-                })
+                    allowedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase) ||
+                    (isDevelopment && Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
+                     (uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+                      uri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase))))
                 .AllowAnyHeader()
                 .AllowAnyMethod();
             });
@@ -121,6 +110,20 @@ public static class ServiceCollectionExtensions
             });
 
         services.AddAuthorization();
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy("demo-session", context =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 10,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    }));
+        });
         services.ConfigureHttpJsonOptions(options =>
         {
             options.SerializerOptions.Converters.Add(new InternalMaintenance.Api.Common.UtcDateTimeJsonConverter());

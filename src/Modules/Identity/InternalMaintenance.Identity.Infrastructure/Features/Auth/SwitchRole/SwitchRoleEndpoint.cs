@@ -32,6 +32,15 @@ public static class SwitchRoleEndpoint
             IHostEnvironment environment,
             IConfiguration configuration) =>
         {
+            // A demo session is a public, bounded persona; changing its role would turn it into
+            // an unrestricted privilege-escalation path even when the demo stack is isolated.
+            if (string.Equals(user.FindFirst("demoSession")?.Value, "true", StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.Json(
+                    new { message = "Demo sessions cannot switch roles." },
+                    statusCode: StatusCodes.Status403Forbidden);
+            }
+
             // [FIX G-02 - PHÂN TÁCH MÔI TRƯỜNG DEVELOPMENT / DEMO VÀ PRODUCTION]:
             // Cho phép chuyển đổi vai trò nhanh khi đang ở môi trường Development HOẶC khi chủ động bật
             // cờ cấu hình "DemoMode:Enabled": true (phục vụ nhà tuyển dụng/người dùng test nhanh).

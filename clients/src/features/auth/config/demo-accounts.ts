@@ -39,34 +39,25 @@ export const DEV_QUICK_LOGINS: QuickLogin[] = [
   },
 ];
 
-// Bộ tài khoản Quick Login riêng biệt dành cho môi trường Production (khớp với IdentitySeedData khi isProduction = true)
-export const PROD_QUICK_LOGINS: QuickLogin[] = [
-  {
-    label: "Demo Admin",
-    email: "demo.admin@office.vn",
-    password: "Demo@Prod2026!",
-    role: "Admin",
-    hint: "Toàn quyền quản trị & Báo cáo (Production Demo)",
-  },
+// Public demo entry selects a bounded business persona; credentials are never shipped to browsers.
+export const DEMO_PERSONAS: Array<{
+  label: string;
+  role: Exclude<AuthUser["roleName"], "Admin">;
+  hint: string;
+}> = [
   {
     label: "Demo Manager",
-    email: "demo.manager@office.vn",
-    password: "Demo@Prod2026!",
     role: "Manager",
-    hint: "Điều phối & Giám sát SLA (Production Demo)",
+    hint: "Điều phối & giám sát SLA",
   },
   {
     label: "Demo Kỹ thuật",
-    email: "demo.tech@office.vn",
-    password: "Demo@Prod2026!",
     role: "Technician",
-    hint: "Xử lý sự cố & Nghiệm thu (Production Demo)",
+    hint: "Xử lý sự cố & nghiệm thu",
   },
   {
     label: "Demo Nhân viên",
-    email: "demo.staff@office.vn",
-    password: "Demo@Prod2026!",
     role: "Staff",
-    hint: "Báo hỏng & Theo dõi phiếu (Production Demo)",
+    hint: "Tạo yêu cầu & theo dõi phiếu",
   },
 ];
