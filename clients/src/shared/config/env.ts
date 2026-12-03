@@ -19,9 +19,7 @@ function resolveApiBaseUrl(): string {
 export const env = {
   apiBaseUrl: resolveApiBaseUrl(),
   isProduction: Boolean(import.meta.env.PROD),
-  // [QUICK LOGIN CHO CẢ DEVELOPMENT LẪN PRODUCTION]:
-  // Mặc định BẬT (true) trên cả Development và Production để Nhà tuyển dụng / Người dùng
-  // vào bản Production vẫn bấm Quick Login 1-click được ngay (dùng bộ tài khoản test riêng của Production).
-  // Chỉ tắt khi chủ động cấu hình VITE_ENABLE_DEMO_MODE=false.
-  enableDemoMode: rawDemoFlag === "false" ? false : true,
+  // Demo UI is opt-in for production builds; the isolated demo stack enables it explicitly.
+  enableDemoMode:
+    rawDemoFlag === "true" ? true : rawDemoFlag === "false" ? false : !import.meta.env.PROD,
 };

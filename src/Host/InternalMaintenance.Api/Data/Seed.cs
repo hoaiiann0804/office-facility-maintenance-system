@@ -25,12 +25,18 @@ public static class SeedData
         await IdentitySeedData.SeedRolesAsync(context);
 
         if (!includeDemoData)
+        {
+            // Retire legacy shared demo identities when this database is the real production store.
+            // Keep rows to preserve existing ticket/history references, but revoke their sessions.
+            if (isProduction)
+                await IdentitySeedData.DisablePublicDemoAccountsAsync(context);
             return;
+        }
 
         await OrganizationSeedData.SeedDepartmentsAsync(context);
         await EquipmentSeedData.SeedAsync(context);
-        // Truyền cờ isProduction để tạo bộ tài khoản Quick Login riêng cho Production (demo.*@office.vn)
-        // tách biệt với bộ tài khoản Dev (*@test.com).
+        // Production demo identities exist only when this database belongs to the isolated demo stack;
+        // ordinary production startup retires the legacy public identities above.
         await IdentitySeedData.SeedUsersAsync(context, isProduction);
         await VendorSeedData.SeedAsync(context);
 

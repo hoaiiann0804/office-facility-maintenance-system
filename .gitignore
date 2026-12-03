@@ -8,6 +8,7 @@
 !*.env.template
 !.env.example
 !.env.selfhost.example
+!.env.demo.example
 
 # Local AppSettings Secrets
 appsettings.Development.json

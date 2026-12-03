@@ -50,16 +50,21 @@ public sealed class GoogleLoginHandler(
         GoogleJsonWebSignature.Payload payload;
         try
         {
+            var clientId = configuration["Google:ClientId"];
+            // Without a configured audience, accepting a valid Google token from any OAuth client
+            // can provision an account in this application. Fail closed in every environment.
+            if (string.IsNullOrWhiteSpace(clientId))
+            {
+                return ServiceResult<LoginResponse>.Fail(
+                    StatusCodes.Status503ServiceUnavailable,
+                    "Google sign-in is not configured.");
+            }
+
             var settings = new GoogleJsonWebSignature.ValidationSettings
             {
+                Audience = new[] { clientId },
                 IssuedAtClockTolerance = TimeSpan.FromMinutes(5)
             };
-
-            var clientId = configuration["Google:ClientId"];
-            if (!string.IsNullOrWhiteSpace(clientId))
-            {
-                settings.Audience = new[] { clientId };
-            }
 
             payload = await GoogleJsonWebSignature.ValidateAsync(request.IdToken, settings);
         }

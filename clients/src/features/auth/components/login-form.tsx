@@ -6,11 +6,12 @@ import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { GoogleLogin, type CredentialResponse } from "@react-oauth/google";
 import { Eye, EyeOff, Shield, Wrench, Bell, BarChart3 } from "lucide-react";
-import { DEV_QUICK_LOGINS, PROD_QUICK_LOGINS } from "../config/demo-accounts";
+import { DEMO_PERSONAS, DEV_QUICK_LOGINS } from "../config/demo-accounts";
 import { appRoutes } from "../../../shared/config/routes";
 import { env } from "../../../shared/config/env";
 import { useLoginMutation } from "../api/use-login-mutation";
 import { useGoogleLoginMutation } from "../api/use-google-login-mutation";
+import { useDemoLoginMutation } from "../api/use-demo-login-mutation";
 import { getFriendlyErrorMessage } from "@/shared/lib/error-utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,11 +42,8 @@ export function LoginForm() {
   const navigate = useNavigate();
   const loginMutation = useLoginMutation();
   const googleLoginMutation = useGoogleLoginMutation();
+  const demoLoginMutation = useDemoLoginMutation();
   const isDemoMode = env.enableDemoMode;
-  // [PHÂN TÁCH TÀI KHOẢN QUICK LOGIN DEV vs PRODUCTION]:
-  // - Khi chạy Production (env.isProduction = true): dùng danh sách productionQuickLogins (demo.*@office.vn).
-  // - Khi chạy Development (env.isProduction = false): dùng danh sách quickLogins (*@test.com).
-  const activeQuickLogins = env.isProduction ? PROD_QUICK_LOGINS : DEV_QUICK_LOGINS;
 
   const {
     register,
@@ -55,8 +53,8 @@ export function LoginForm() {
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      email: isDemoMode ? (activeQuickLogins[0]?.email ?? "") : "",
-      password: isDemoMode ? (activeQuickLogins[0]?.password ?? "") : "",
+      email: !env.isProduction && isDemoMode ? (DEV_QUICK_LOGINS[0]?.email ?? "") : "",
+      password: !env.isProduction && isDemoMode ? (DEV_QUICK_LOGINS[0]?.password ?? "") : "",
     },
   });
 
@@ -70,6 +68,16 @@ export function LoginForm() {
       toast.error(
         getFriendlyErrorMessage(error, "Email hoặc mật khẩu không đúng. Vui lòng thử lại."),
       );
+    }
+  };
+
+  const onDemoLogin = async (persona: (typeof DEMO_PERSONAS)[number]["role"]) => {
+    try {
+      const response = await demoLoginMutation.mutateAsync(persona);
+      toast.success(`Đang mở trải nghiệm vai trò ${response.user.roleName}.`);
+      navigate(appRoutes.dashboard, { replace: true });
+    } catch (error: unknown) {
+      toast.error(getFriendlyErrorMessage(error, "Demo hiện chưa sẵn sàng. Vui lòng thử lại."));
     }
   };
 
@@ -193,43 +201,66 @@ export function LoginForm() {
             </p>
           </div>
 
-          {/* Quick logins — hiển thị trên cả Development (tài khoản Dev) lẫn Production (tài khoản Demo riêng) */}
+          {/* Production demo selects a fixed server-side persona; only local development uses seeded passwords. */}
           {isDemoMode && (
             <Card className="border-dashed">
               <CardHeader className="pb-3">
                 <CardTitle className="text-xs font-semibold text-muted-foreground tracking-widest uppercase">
                   {env.isProduction
-                    ? "Quick Login — Trải nghiệm nhanh (1 Click)"
+                    ? "Trải nghiệm demo — 1 lần bấm"
                     : "Quick Login (Dev Mode — 1 Click)"}
                 </CardTitle>
               </CardHeader>
               <CardContent className="grid grid-cols-2 gap-2 pt-0">
-                {activeQuickLogins.map((item) => (
-                  <button
-                    key={item.email}
-                    type="button"
-                    disabled={isSubmitting || loginMutation.isPending}
-                    onClick={() => {
-                      setValue("email", item.email, { shouldValidate: true });
-                      setValue("password", item.password, { shouldValidate: true });
-                      void onSubmit({ email: item.email, password: item.password });
-                    }}
-                    className="text-left p-2.5 rounded-lg border hover:bg-accent hover:border-primary/30 transition-all group cursor-pointer disabled:opacity-60"
-                  >
-                    <div className="flex items-center justify-between gap-1 mb-1">
-                      <span className="text-xs font-semibold group-hover:text-primary transition-colors truncate">
-                        {item.label}
-                      </span>
-                      <Badge
-                        variant={ROLE_BADGE[item.role] ?? "secondary"}
-                        className="text-[10px] px-1.5 shrink-0"
+                {env.isProduction
+                  ? DEMO_PERSONAS.map((persona) => (
+                      <button
+                        key={persona.role}
+                        type="button"
+                        disabled={demoLoginMutation.isPending}
+                        onClick={() => void onDemoLogin(persona.role)}
+                        className="text-left p-2.5 rounded-lg border hover:bg-accent hover:border-primary/30 transition-all group cursor-pointer disabled:opacity-60"
                       >
-                        {item.role}
-                      </Badge>
-                    </div>
-                    <p className="text-[11px] text-muted-foreground truncate">{item.email}</p>
-                  </button>
-                ))}
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <span className="text-xs font-semibold group-hover:text-primary transition-colors truncate">
+                            {persona.label}
+                          </span>
+                          <Badge
+                            variant={ROLE_BADGE[persona.role] ?? "secondary"}
+                            className="text-[10px] px-1.5 shrink-0"
+                          >
+                            {persona.role}
+                          </Badge>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground truncate">{persona.hint}</p>
+                      </button>
+                    ))
+                  : DEV_QUICK_LOGINS.map((item) => (
+                      <button
+                        key={item.email}
+                        type="button"
+                        disabled={isSubmitting || loginMutation.isPending}
+                        onClick={() => {
+                          setValue("email", item.email, { shouldValidate: true });
+                          setValue("password", item.password, { shouldValidate: true });
+                          void onSubmit({ email: item.email, password: item.password });
+                        }}
+                        className="text-left p-2.5 rounded-lg border hover:bg-accent hover:border-primary/30 transition-all group cursor-pointer disabled:opacity-60"
+                      >
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <span className="text-xs font-semibold group-hover:text-primary transition-colors truncate">
+                            {item.label}
+                          </span>
+                          <Badge
+                            variant={ROLE_BADGE[item.role] ?? "secondary"}
+                            className="text-[10px] px-1.5 shrink-0"
+                          >
+                            {item.role}
+                          </Badge>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground truncate">{item.email}</p>
+                      </button>
+                    ))}
               </CardContent>
             </Card>
           )}

@@ -11,7 +11,6 @@ namespace InternalMaintenance.Identity.Infrastructure;
 public static class IdentitySeedData
 {
     private const string DevTemporaryPassword = "Temp@123456";
-    private const string ProdDemoPassword = "Demo@Prod2026!";
 
     public static async Task SeedRolesAsync(AppDbContext context)
     {
@@ -24,6 +23,9 @@ public static class IdentitySeedData
 
     public static async Task SeedUsersAsync(AppDbContext context, bool isProduction = false)
     {
+        if (isProduction)
+            await DisablePublicDemoAdminAsync(context);
+
         var adminRole = await context.Roles.FirstAsync(role => role.Name == "Admin");
         var managerRole = await context.Roles.FirstAsync(role => role.Name == "Manager");
         var staffRole = await context.Roles.FirstAsync(role => role.Name == "Staff");
@@ -34,17 +36,13 @@ public static class IdentitySeedData
         var accountingDepartment = await context.Departments
             .FirstOrDefaultAsync(department => department.Name == "Accounting");
 
-        // [PHÂN TÁCH TÀI KHOẢN QUICK LOGIN GIỮA DEVELOPMENT VÀ PRODUCTION]:
-        // - Môi trường Development: Dùng bộ tài khoản *@test.com (mật khẩu Temp@123456).
-        // - Môi trường Production: Dùng bộ tài khoản test riêng cho Nhà tuyển dụng / Người dùng trải nghiệm
-        //   (demo.*@office.vn, mật khẩu Demo@Prod2026!) để vẫn bấm Quick Login 1-click trên Production
-        //   nhưng tách biệt hoàn toàn với tài khoản Dev.
+        // Demo persona accounts are seeded only into the isolated demo database. There is deliberately
+        // no public Admin demo account; a recruiter can explore business roles, not administer the system.
         if (isProduction)
         {
-            await EnsureUserAsync(context, "Demo Admin (Production)", "demo.admin@office.vn", ProdDemoPassword, adminRole.Id, null);
-            await EnsureUserAsync(context, "Demo Manager (Production)", "demo.manager@office.vn", ProdDemoPassword, managerRole.Id, itDepartment?.Id);
-            await EnsureUserAsync(context, "Demo Staff (Production)", "demo.staff@office.vn", ProdDemoPassword, staffRole.Id, accountingDepartment?.Id);
-            await EnsureUserAsync(context, "Demo Technician (Production)", "demo.tech@office.vn", ProdDemoPassword, technicianRole.Id, itDepartment?.Id);
+            await EnsureDemoUserAsync(context, "Demo Manager", "demo.manager@office.vn", managerRole.Id, itDepartment?.Id);
+            await EnsureDemoUserAsync(context, "Demo Staff", "demo.staff@office.vn", staffRole.Id, accountingDepartment?.Id);
+            await EnsureDemoUserAsync(context, "Demo Technician", "demo.tech@office.vn", technicianRole.Id, itDepartment?.Id);
         }
         else
         {
@@ -86,8 +84,8 @@ public static class IdentitySeedData
                 RoleId = roleId,
                 DepartmentId = departmentId,
                 IsActive = true,
-                // [QUICK LOGIN 1-CLICK]: Tài khoản Quick Login của cả Dev lẫn Production đều đặt
-                // MustChangePassword = false để nhà tuyển dụng/người dùng bấm 1 click là vào thẳng Dashboard.
+                // Development quick-login accounts are local fixtures; production demo personas use
+                // the separate non-password session flow below.
                 MustChangePassword = false,
                 LastLoginAt = null,
                 CreatedAt = DateTime.UtcNow,
@@ -111,6 +109,96 @@ public static class IdentitySeedData
         // Đảm bảo tài khoản Quick Login không bị chặn bởi hộp thoại bắt buộc đổi mật khẩu khi demo.
         user.MustChangePassword = false;
         user.UpdatedAt = DateTime.UtcNow;
+    }
+
+    private static async Task EnsureDemoUserAsync(
+        AppDbContext context,
+        string fullName,
+        string email,
+        int roleId,
+        int? departmentId)
+    {
+        var user = await context.Users.FirstOrDefaultAsync(candidate => candidate.Email == email);
+        if (user is null)
+        {
+            context.Users.Add(new User
+            {
+                FullName = fullName,
+                Email = email,
+                // Demo identities cannot password-login; the demo-session endpoint issues short-lived
+                // persona tokens only in the isolated demo deployment.
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString("N")),
+                RoleId = roleId,
+                DepartmentId = departmentId,
+                IsActive = true,
+                MustChangePassword = false,
+                CreatedAt = DateTime.UtcNow
+            });
+            return;
+        }
+
+        user.FullName = fullName;
+        user.RoleId = roleId;
+        user.DepartmentId = departmentId;
+        user.IsActive = true;
+        user.MustChangePassword = false;
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString("N"));
+        user.UpdatedAt = DateTime.UtcNow;
+
+        // Legacy public demo credentials may have refresh tokens. Revoke them whenever demo fixtures
+        // are initialized so only the new short-lived, explicitly marked demo sessions remain usable.
+        var activeTokens = await context.RefreshTokens
+            .Where(token => token.UserId == user.Id && !token.IsRevoked)
+            .ToListAsync();
+        foreach (var token in activeTokens)
+        {
+            token.IsRevoked = true;
+            token.RevokedAt = DateTime.UtcNow;
+        }
+    }
+
+    public static async Task DisablePublicDemoAdminAsync(AppDbContext context)
+    {
+        // Older demo databases may already contain the shared Admin account. Disable it and revoke
+        // sessions instead of deleting it, so ticket/history relationships remain intact.
+        await RetireDemoAccountsAsync(context, ["demo.admin@office.vn"]);
+    }
+
+    public static async Task DisablePublicDemoAccountsAsync(AppDbContext context)
+    {
+        await RetireDemoAccountsAsync(context,
+        [
+            "demo.admin@office.vn",
+            "demo.manager@office.vn",
+            "demo.staff@office.vn",
+            "demo.tech@office.vn"
+        ]);
+    }
+
+    private static async Task RetireDemoAccountsAsync(AppDbContext context, string[] emails)
+    {
+        var demoUsers = await context.Users
+            .Where(user => emails.Contains(user.Email))
+            .ToListAsync();
+        if (demoUsers.Count == 0)
+            return;
+
+        var userIds = demoUsers.Select(user => user.Id).ToArray();
+        foreach (var demoUser in demoUsers)
+        {
+            demoUser.IsActive = false;
+            demoUser.PasswordHash = BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString("N"));
+            demoUser.UpdatedAt = DateTime.UtcNow;
+        }
+        var activeTokens = await context.RefreshTokens
+            .Where(token => userIds.Contains(token.UserId) && !token.IsRevoked)
+            .ToListAsync();
+        foreach (var token in activeTokens)
+        {
+            token.IsRevoked = true;
+            token.RevokedAt = DateTime.UtcNow;
+        }
+        await context.SaveChangesAsync();
     }
 
     private static bool IsBCryptHash(string? passwordHash) =>

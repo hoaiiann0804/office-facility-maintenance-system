@@ -118,6 +118,7 @@ http.interceptors.response.use(
     originalRequest._retry = true; // Đánh dấu request này bắt đầu retry
     isRefreshing = true; // Khóa cờ để các request 401 khác phải vào hàng chờ (BƯỚC 3)
 
+    // Demo bearer sessions have no refresh credential by design, so expiry ends the demo session.
     // BƯỚC 5: Kiểm tra RefreshToken lưu trong Client
     const currentSession =
       useAuthStore.getState().session ?? loadLocalStorage<AuthSession | null>(null);

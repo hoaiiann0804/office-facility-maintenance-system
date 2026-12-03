@@ -40,6 +40,6 @@ export interface ChangePasswordRequest {
 
 export interface AuthSession {
   accessToken: string;
-  refreshToken: string;
+  refreshToken?: string;
   user: AuthUser;
 }

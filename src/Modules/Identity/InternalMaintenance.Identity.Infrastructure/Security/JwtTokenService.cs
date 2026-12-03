@@ -22,6 +22,16 @@ public class JwtTokenService
     //Nhận user đã được xác thực email/password thành công
     // Tạo Jwt access token cho user đó 
     public string GenerateAccessToken(User user)
+        => GenerateAccessToken(user, null, false);
+
+    /// <summary>
+    /// Demo sessions use the same identity claims as normal sessions so existing authorization
+    /// and department scoping work, while a marker lets privileged flows reject demo identities.
+    /// </summary>
+    public string GenerateDemoAccessToken(User user, int lifetimeMinutes)
+        => GenerateAccessToken(user, lifetimeMinutes, true);
+
+    private string GenerateAccessToken(User user, int? lifetimeMinutes, bool isDemoSession)
     {
         var jwtKey = _configuration["Jwt:Key"];
         //Định danh của Server tạo ra cái Token này
@@ -82,6 +92,10 @@ public class JwtTokenService
                 Guid.NewGuid().ToString()
              )
         };
+        if (isDemoSession)
+        {
+            claims.Add(new Claim("demoSession", "true"));
+        }
         if (user.DepartmentId.HasValue)
         {
             claims.Add(
@@ -103,10 +117,11 @@ public class JwtTokenService
             SecurityAlgorithms.HmacSha256
         );
 
-        var expiresInMinutes = int.TryParse(
+        var configuredMinutes = int.TryParse(
             _configuration["Jwt:ExpiresInMinutes"],
-            out var configuredMinutes
-        ) ? configuredMinutes : 15;
+            out var configuredLifetimeMinutes
+        ) ? configuredLifetimeMinutes : 15;
+        var expiresInMinutes = lifetimeMinutes ?? configuredMinutes;
 
         // Tạo object JWT với issuer, audience,
         // claims, thời gian hết hạn và chữ ký

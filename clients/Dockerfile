@@ -12,7 +12,7 @@ COPY . .
 
 ARG VITE_API_BASE_URL=/api
 ARG VITE_GOOGLE_CLIENT_ID=""
-ARG VITE_ENABLE_DEMO_MODE=true
+ARG VITE_ENABLE_DEMO_MODE=false
 
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
     VITE_GOOGLE_CLIENT_ID=$VITE_GOOGLE_CLIENT_ID \
@@ -21,7 +21,8 @@ ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
 RUN pnpm build
 
 FROM nginx:1.27-alpine AS final
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+ARG NGINX_CONFIG=nginx.conf
+COPY ${NGINX_CONFIG} /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]

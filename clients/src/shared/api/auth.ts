@@ -4,11 +4,17 @@ import type {
   ChangePasswordRequest,
   LoginRequest,
   LoginResponse,
+  RoleName,
   RefreshTokenResponse,
 } from "../../entities/auth/model/types";
 
 export async function login(request: LoginRequest) {
   const { data } = await http.post<LoginResponse>("/auth/login", request);
+  return data;
+}
+
+export async function loginToDemo(persona: Exclude<RoleName, "Admin">) {
+  const { data } = await http.post<LoginResponse>("/auth/demo-session", { persona });
   return data;
 }
 

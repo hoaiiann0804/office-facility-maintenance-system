@@ -45,7 +45,11 @@ export interface ApiGroup {
 
 export interface WireframeData {
   quickLogins: QuickLogin[];
-  productionQuickLogins: QuickLogin[];
+  productionDemoPersonas: Array<{
+    label: string;
+    role: Exclude<AuthUser["roleName"], "Admin">;
+    hint: string;
+  }>;
   workflow: TicketStatus[];
   priorities: TicketPriority[];
   equipmentStatuses: EquipmentStatus[];
@@ -87,35 +91,22 @@ export const wireframeData: WireframeData = {
       hint: "Create tickets and track progress",
     },
   ],
-  // Bộ tài khoản Quick Login riêng biệt dành cho môi trường Production (khớp với IdentitySeedData khi isProduction = true)
-  productionQuickLogins: [
-    {
-      label: "Demo Admin",
-      email: "demo.admin@office.vn",
-      password: "Demo@Prod2026!",
-      role: "Admin",
-      hint: "Toàn quyền quản trị & Báo cáo (Production Demo)",
-    },
+  // Public demo personas carry no password or administrative identity in frontend assets.
+  productionDemoPersonas: [
     {
       label: "Demo Manager",
-      email: "demo.manager@office.vn",
-      password: "Demo@Prod2026!",
       role: "Manager",
-      hint: "Điều phối & Giám sát SLA (Production Demo)",
+      hint: "Điều phối & giám sát SLA",
     },
     {
       label: "Demo Kỹ thuật",
-      email: "demo.tech@office.vn",
-      password: "Demo@Prod2026!",
       role: "Technician",
-      hint: "Xử lý sự cố & Nghiệm thu (Production Demo)",
+      hint: "Xử lý sự cố & nghiệm thu",
     },
     {
       label: "Demo Nhân viên",
-      email: "demo.staff@office.vn",
-      password: "Demo@Prod2026!",
       role: "Staff",
-      hint: "Báo hỏng & Theo dõi phiếu (Production Demo)",
+      hint: "Tạo yêu cầu & theo dõi phiếu",
     },
   ],
   workflow: ["Pending", "Assigned", "InProgress", "Resolved", "Closed"],
