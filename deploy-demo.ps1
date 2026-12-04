@@ -75,12 +75,14 @@ if (-not $healthy) { throw "Demo SQL Server did not become healthy." }
 
 $escapedPassword = $DbPassword.Replace("'", "''")
 $escapedUser = $DbUser.Replace("'", "''").Replace("]", "]]" )
-$initializeSql = @"
-IF DB_ID(N'InternalMaintenanceDemoDb') IS NULL CREATE DATABASE [InternalMaintenanceDemoDb];
+$createDatabaseSql = "IF DB_ID(N'InternalMaintenanceDemoDb') IS NULL CREATE DATABASE [InternalMaintenanceDemoDb];"
+$createLoginSql = @"
 IF SUSER_ID(N'$escapedUser') IS NULL
     CREATE LOGIN [$escapedUser] WITH PASSWORD = N'$escapedPassword', CHECK_POLICY = ON;
 ELSE
     ALTER LOGIN [$escapedUser] WITH PASSWORD = N'$escapedPassword';
+"@
+$initializeUserSql = @"
 USE [InternalMaintenanceDemoDb];
 IF DATABASE_PRINCIPAL_ID(N'$escapedUser') IS NULL CREATE USER [$escapedUser] FOR LOGIN [$escapedUser];
 ALTER ROLE db_datareader ADD MEMBER [$escapedUser];
@@ -88,8 +90,14 @@ ALTER ROLE db_datawriter ADD MEMBER [$escapedUser];
 ALTER ROLE db_ddladmin ADD MEMBER [$escapedUser];
 "@
 
-docker exec imm-sqlserver-demo /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P $SaPassword -C -b -Q $initializeSql
-if ($LASTEXITCODE -ne 0) { throw "Could not initialize the isolated demo database and app login." }
+docker exec imm-sqlserver-demo /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P $SaPassword -C -b -Q $createDatabaseSql
+if ($LASTEXITCODE -ne 0) { throw "Could not create the isolated demo database." }
+
+docker exec imm-sqlserver-demo /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P $SaPassword -C -b -Q $createLoginSql
+if ($LASTEXITCODE -ne 0) { throw "Could not create the isolated demo application login." }
+
+docker exec imm-sqlserver-demo /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P $SaPassword -C -b -Q $initializeUserSql
+if ($LASTEXITCODE -ne 0) { throw "Could not initialize the isolated demo database user and roles." }
 
 Write-Host "[Demo Deploy] Building and starting the demo API and web stack..." -ForegroundColor Cyan
 docker compose -f $ComposeFile --env-file $EnvFile up -d --build

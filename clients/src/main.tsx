@@ -10,6 +10,7 @@ import { AppQueryProvider } from "./app/providers/query-provider";
 import { ThemeProvider } from "./app/providers/theme-provider";
 import { useAuthStore } from "./features/auth/model/auth-store";
 import { useAuthMeQuery } from "./features/auth/api/use-auth-me-query";
+import { env } from "./shared/config/env";
 
 const googleClientId =
   import.meta.env.VITE_GOOGLE_CLIENT_ID || "demo-google-client-id.apps.googleusercontent.com";
@@ -35,7 +36,7 @@ createRoot(document.getElementById("root")!).render(
     <GoogleOAuthProvider clientId={googleClientId}>
       <AppQueryProvider>
         <ThemeProvider>
-          <BrowserRouter>
+          <BrowserRouter basename={env.routerBasename}>
             <AuthBootstrap />
           </BrowserRouter>
         </ThemeProvider>
