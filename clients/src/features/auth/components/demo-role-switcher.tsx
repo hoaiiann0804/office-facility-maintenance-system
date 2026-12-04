@@ -46,7 +46,8 @@ export function DemoRoleSwitcher() {
   const switchMutation = useSwitchRoleMutation();
 
   // [FIX G-02]: Đồng bộ với env.enableDemoMode (mặc định bật ở Development, tắt ở Production).
-  if (!env.enableDemoMode) {
+  // Phiên public demo chọn persona ở màn hình đăng nhập; API cố ý chặn đổi role sau đó.
+  if (!env.enableDemoMode || session?.isDemoSession) {
     return null;
   }
 

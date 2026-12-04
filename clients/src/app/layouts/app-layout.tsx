@@ -226,6 +226,7 @@ export function AppLayout() {
                 <UserProfile
                   fullName={session?.user.fullName}
                   roleName={session?.user.roleName}
+                  isDemoSession={session?.isDemoSession}
                   onLogout={handleLogout}
                   onChangePassword={() => setIsChangePasswordOpen(true)}
                 />

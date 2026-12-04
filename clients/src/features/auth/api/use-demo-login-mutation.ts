@@ -7,11 +7,13 @@ export function useDemoLoginMutation() {
   const setSession = useAuthStore((state) => state.setSession);
 
   return useMutation({
-    mutationFn: (persona: Exclude<RoleName, "Admin">) => loginToDemo(persona),
+    mutationFn: (persona: RoleName) => loginToDemo(persona),
     onSuccess: (response) => {
       setSession({
         accessToken: response.accessToken,
         user: response.user,
+        // UI chỉ dùng cờ này để ẩn chức năng đổi role; API vẫn là ranh giới bảo mật thật.
+        isDemoSession: true,
       });
     },
   });
