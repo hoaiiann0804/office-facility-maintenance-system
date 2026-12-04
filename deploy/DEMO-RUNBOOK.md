@@ -28,9 +28,9 @@ The public demo is a separate Compose project with its own SQL Server container,
    ```
 
    The demo frontend uses `/demo/` as its base path; the demo web container strips that prefix for assets and API proxying to `api-demo` on the isolated Compose network. No new DNS record is needed for `/demo`.
-5. Verify `/` continues to serve self-host, `/demo/` serves the demo, demo API calls remain under `/demo/api`, one-click Staff/Technician/Manager sessions work, and Admin persona and role switching are denied. After this succeeds, remove the obsolete `demo.maintenance.shopmini.io.vn` DNS record from Cloudflare if it is no longer needed.
+5. Verify `/` continues to serve self-host, `/demo/` serves the demo, demo API calls remain under `/demo/api`, and all four fixed demo personas (Admin, Manager, Technician and Staff) work. Confirm every demo session is denied role switching and Admin actions affect only the isolated demo database. After this succeeds, remove the obsolete `demo.maintenance.shopmini.io.vn` DNS record from Cloudflare if it is no longer needed.
 
-The public demo session endpoint is enabled only when `DemoMode__Enabled=true`, accepts only the three demo personas, is limited to ten requests per source IP per minute, issues a 30-minute access token, and does not issue a refresh token. Production configuration defaults demo mode off. Demo actions can modify demo data; those changes are discarded by the reset job.
+The public demo session endpoint is enabled only when `DemoMode__Enabled=true`, accepts only the four fixed demo personas (including the seeded `demo.admin@office.vn` identity), is limited to ten requests per source IP per minute, issues a 30-minute access token, and does not issue a refresh token. Production configuration defaults demo mode off. Demo actions can modify demo data; those changes are discarded by the reset job.
 
 ## Daily reset
 

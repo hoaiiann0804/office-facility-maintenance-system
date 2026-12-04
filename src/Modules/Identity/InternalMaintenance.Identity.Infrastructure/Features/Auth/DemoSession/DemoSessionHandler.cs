@@ -9,8 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace InternalMaintenance.Identity.Infrastructure.Features.Auth.DemoSession;
 
 /// <summary>
-/// Demo viewers receive a short-lived session for a fixed seeded persona. The public API accepts
-/// no credentials and cannot select Admin; demo data is disposable and lives in its own stack.
+/// Người xem nhận phiên ngắn hạn cho persona đã seed sẵn. API công khai không nhận mật khẩu
+/// hoặc user ID tùy ý; Demo Admin là fixture riêng trong database demo.
 /// </summary>
 public sealed class DemoSessionHandler(
     AppDbContext db,
@@ -23,7 +23,9 @@ public sealed class DemoSessionHandler(
         {
             ["Staff"] = ("demo.staff@office.vn", UserRoles.Staff),
             ["Technician"] = ("demo.tech@office.vn", UserRoles.Technician),
-            ["Manager"] = ("demo.manager@office.vn", UserRoles.Manager)
+            ["Manager"] = ("demo.manager@office.vn", UserRoles.Manager),
+            // Chỉ cấp identity Admin đã seed sẵn; request không được tự chọn user hoặc role tùy ý.
+            ["Admin"] = ("demo.admin@office.vn", UserRoles.Admin)
         };
 
     public async Task<LoginResponse?> HandleAsync(

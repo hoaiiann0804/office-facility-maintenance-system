@@ -36,10 +36,13 @@ public static class IdentitySeedData
         var accountingDepartment = await context.Departments
             .FirstOrDefaultAsync(department => department.Name == "Accounting");
 
-        // Demo persona accounts are seeded only into the isolated demo database. There is deliberately
-        // no public Admin demo account; a recruiter can explore business roles, not administer the system.
+        // Các persona công khai chỉ được seed khi Host bật DemoMode; ở production thật,
+        // SeedData không gọi nhánh này và sẽ vô hiệu hóa các tài khoản demo cũ.
         if (isProduction)
         {
+            // Demo Admin là fixture riêng trong database demo, không dùng tài khoản Admin nội bộ.
+            // EnsureDemoUserAsync tạo mật khẩu ngẫu nhiên không thể đăng nhập bằng password.
+            await EnsureDemoUserAsync(context, "Demo Admin", "demo.admin@office.vn", adminRole.Id, null);
             await EnsureDemoUserAsync(context, "Demo Manager", "demo.manager@office.vn", managerRole.Id, itDepartment?.Id);
             await EnsureDemoUserAsync(context, "Demo Staff", "demo.staff@office.vn", staffRole.Id, accountingDepartment?.Id);
             await EnsureDemoUserAsync(context, "Demo Technician", "demo.tech@office.vn", technicianRole.Id, itDepartment?.Id);

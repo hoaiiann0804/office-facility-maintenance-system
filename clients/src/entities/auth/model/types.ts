@@ -42,4 +42,6 @@ export interface AuthSession {
   accessToken: string;
   refreshToken?: string;
   user: AuthUser;
+  /** Cờ giao diện để không gợi ý đổi role cho token demo; server vẫn phải tự kiểm tra claim. */
+  isDemoSession?: boolean;
 }

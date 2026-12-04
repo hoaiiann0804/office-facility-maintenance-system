@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 type UserProfileProps = {
   fullName: string | undefined;
   roleName: string | undefined;
+  isDemoSession?: boolean;
   onLogout: () => void;
   onChangePassword: () => void;
 };
@@ -71,7 +72,13 @@ function getInitials(name: string | undefined) {
   return name.charAt(0).toUpperCase();
 }
 
-export function UserProfile({ fullName, roleName, onLogout, onChangePassword }: UserProfileProps) {
+export function UserProfile({
+  fullName,
+  roleName,
+  isDemoSession,
+  onLogout,
+  onChangePassword,
+}: UserProfileProps) {
   const switchMutation = useSwitchRoleMutation();
 
   const handleRoleChange = async (targetRole: string) => {
@@ -121,9 +128,9 @@ export function UserProfile({ fullName, roleName, onLogout, onChangePassword }: 
 
           <DropdownMenuSeparator />
 
-          {/* [FIX SEC-10 / UX-05]: Chỉ hiển thị mục Chuyển vai trò (Demo) khi bật env.enableDemoMode
-              (mặc định bật ở Development, tắt trên Production). */}
-          {env.enableDemoMode && (
+          {/* Quick role switching chỉ dành cho tài khoản Development; public demo phải chọn persona
+              từ đầu vì token demo không được phép tự đổi quyền ở API. */}
+          {env.enableDemoMode && !isDemoSession && (
             <>
               <div className="px-1 py-1">
                 <div className="flex items-center gap-1.5 px-1.5 py-1 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">

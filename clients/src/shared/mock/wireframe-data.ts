@@ -47,7 +47,7 @@ export interface WireframeData {
   quickLogins: QuickLogin[];
   productionDemoPersonas: Array<{
     label: string;
-    role: Exclude<AuthUser["roleName"], "Admin">;
+    role: AuthUser["roleName"];
     hint: string;
   }>;
   workflow: TicketStatus[];
@@ -91,8 +91,13 @@ export const wireframeData: WireframeData = {
       hint: "Create tickets and track progress",
     },
   ],
-  // Public demo personas carry no password or administrative identity in frontend assets.
+  // Persona Admin chỉ là lựa chọn cố định; frontend không chứa mật khẩu hay thông tin đăng nhập.
   productionDemoPersonas: [
+    {
+      label: "Demo Admin",
+      role: "Admin",
+      hint: "Quản trị dữ liệu và cấu hình trong môi trường demo",
+    },
     {
       label: "Demo Manager",
       role: "Manager",

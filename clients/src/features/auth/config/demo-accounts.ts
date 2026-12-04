@@ -1,4 +1,4 @@
-import type { AuthUser } from "../../../entities/auth/model/types";
+import type { AuthUser, RoleName } from "../../../entities/auth/model/types";
 
 export interface QuickLogin {
   label: string;
@@ -42,9 +42,14 @@ export const DEV_QUICK_LOGINS: QuickLogin[] = [
 // Public demo entry selects a bounded business persona; credentials are never shipped to browsers.
 export const DEMO_PERSONAS: Array<{
   label: string;
-  role: Exclude<AuthUser["roleName"], "Admin">;
+  role: RoleName;
   hint: string;
 }> = [
+  {
+    label: "Demo Admin",
+    role: "Admin",
+    hint: "Quản trị dữ liệu và cấu hình trong môi trường demo",
+  },
   {
     label: "Demo Manager",
     role: "Manager",

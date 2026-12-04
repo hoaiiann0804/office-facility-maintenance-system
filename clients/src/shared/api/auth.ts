@@ -13,7 +13,7 @@ export async function login(request: LoginRequest) {
   return data;
 }
 
-export async function loginToDemo(persona: Exclude<RoleName, "Admin">) {
+export async function loginToDemo(persona: RoleName) {
   const { data } = await http.post<LoginResponse>("/auth/demo-session", { persona });
   return data;
 }
