@@ -7,8 +7,28 @@ The public demo is a separate Compose project with its own SQL Server container,
 1. Copy `.env.demo.example` to `.env.demo`. Generate unique SQL and JWT secrets. Set `ConnectionStrings__DefaultConnection` to the same `DEMO_DB_PASSWORD` and the `sqlserver-demo` service. Configure a dedicated demo R2 bucket if uploads are to be demonstrated; leave mail disabled unless a dedicated demo sender is configured.
 2. Ensure the real self-host environment has `DemoMode__Enabled=false` and `VITE_ENABLE_DEMO_MODE=false`. At the first production rollout, rotate `Jwt__Key` to invalidate previously issued shared demo Admin tokens; this signs out all current users, who must log in again.
 3. Run `./deploy-demo.ps1`. It provisions only `InternalMaintenanceDemoDb` and brings up the demo containers. The demo database is created from migrations and seeded with sample equipment, vendor, persona users and ticket scenarios.
-4. Configure the reverse proxy or Cloudflare Tunnel for `demo.maintenance.shopmini.io.vn` to `http://127.0.0.1:5181` (or the configured `DEMO_WEB_PORT`). The demo web container proxies `/api` only to `api-demo` on the isolated Compose network.
-5. Verify the demo hostname, one-click Staff/Technician/Manager sessions, that Admin persona and role switching are denied, and that the production hostname continues to use its own stack and database.
+4. Keep the demo web container bound to `127.0.0.1:5181` (or the configured `DEMO_WEB_PORT`). In the locally-managed Cloudflare Tunnel `config.yml`, add this rule before the self-host hostname rule and catch-all:
+
+   ```yaml
+   - hostname: maintenance.shopmini.io.vn
+     path: ^/demo(/.*)?$
+     service: http://127.0.0.1:5181
+   ```
+
+   Keep the existing `maintenance.shopmini.io.vn` rule pointed at `http://127.0.0.1:5180`. Validate and restart the tunnel from PowerShell:
+
+   ```powershell
+   cloudflared tunnel --config "$env:USERPROFILE\.cloudflared\config.yml" ingress validate
+   ```
+
+   Stop the old foreground `cloudflared` process with Ctrl+C, then start it again without `--url`:
+
+   ```powershell
+   & 'C:\Program Files (x86)\cloudflared\cloudflared.exe' tunnel --config "$env:USERPROFILE\.cloudflared\config.yml" run maintenance
+   ```
+
+   The demo frontend uses `/demo/` as its base path; the demo web container strips that prefix for assets and API proxying to `api-demo` on the isolated Compose network. No new DNS record is needed for `/demo`.
+5. Verify `/` continues to serve self-host, `/demo/` serves the demo, demo API calls remain under `/demo/api`, one-click Staff/Technician/Manager sessions work, and Admin persona and role switching are denied. After this succeeds, remove the obsolete `demo.maintenance.shopmini.io.vn` DNS record from Cloudflare if it is no longer needed.
 
 The public demo session endpoint is enabled only when `DemoMode__Enabled=true`, accepts only the three demo personas, is limited to ten requests per source IP per minute, issues a 30-minute access token, and does not issue a refresh token. Production configuration defaults demo mode off. Demo actions can modify demo data; those changes are discarded by the reset job.
 
@@ -21,7 +41,7 @@ The task stops only `api-demo`, rotates the demo JWT signing key, drops and recr
 ## Operational boundaries
 
 - Production and demo use separate named volumes and Compose networks. The demo SQL service publishes no host port.
-- Keep the demo hostname separate from the business system hostname; point DNS/tunnel routing only to the demo web loopback port.
+- The demo shares the production hostname but remains isolated by its Compose stack, API and database. Keep the `/demo` path route ahead of the self-host catch-all route in the locally-managed Tunnel config.
 - Do not place production database, JWT, R2 or email credentials in `.env.demo`.
 - Review demo resource limits against the host's available capacity. A separate Compose stack on the same machine does not isolate against host compromise or total host failure.
 - Existing demo sample rows in a database that previously served public demo logins are retained to preserve historical relationships. Review and clean those rows separately if that database is being repurposed for real business data.

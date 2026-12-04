@@ -1,5 +1,6 @@
 const rawDemoFlag = import.meta.env.VITE_ENABLE_DEMO_MODE?.trim().toLowerCase();
 const rawApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
+const rawAuthStorageKey = import.meta.env.VITE_AUTH_STORAGE_KEY?.trim();
 
 function resolveApiBaseUrl(): string {
   if (!rawApiBaseUrl) return "/api";
@@ -18,6 +19,9 @@ function resolveApiBaseUrl(): string {
 
 export const env = {
   apiBaseUrl: resolveApiBaseUrl(),
+  routerBasename:
+    import.meta.env.BASE_URL === "/" ? undefined : import.meta.env.BASE_URL.replace(/\/$/, ""),
+  authStorageKey: rawAuthStorageKey || "internal-maintenance.auth",
   isProduction: Boolean(import.meta.env.PROD),
   // Demo UI is opt-in for production builds; the isolated demo stack enables it explicitly.
   enableDemoMode:

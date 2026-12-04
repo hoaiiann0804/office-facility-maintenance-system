@@ -1,4 +1,6 @@
-const authStorageKey = "internal-maintenance.auth";
+import { env } from "../config/env";
+
+const authStorageKey = env.authStorageKey;
 
 export function loadLocalStorage<T>(fallback: T, parser: (value: string) => T = JSON.parse): T {
   if (typeof window === "undefined") return fallback;
