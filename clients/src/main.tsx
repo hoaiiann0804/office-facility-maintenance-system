@@ -12,8 +12,11 @@ import { useAuthStore } from "./features/auth/model/auth-store";
 import { useAuthMeQuery } from "./features/auth/api/use-auth-me-query";
 import { env } from "./shared/config/env";
 
-const googleClientId =
-  import.meta.env.VITE_GOOGLE_CLIENT_ID || "demo-google-client-id.apps.googleusercontent.com";
+const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
+
+if (import.meta.env.PROD && !googleClientId) {
+  throw new Error("VITE_GOOGLE_CLIENT_ID must be configured for production builds.");
+}
 
 export function AuthBootstrap() {
   const hydrated = useAuthStore((state) => state.hydrated);
@@ -33,7 +36,7 @@ export function AuthBootstrap() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <GoogleOAuthProvider clientId={googleClientId}>
+    <GoogleOAuthProvider clientId={googleClientId || ""}>
       <AppQueryProvider>
         <ThemeProvider>
           <BrowserRouter basename={env.routerBasename}>
