@@ -32,6 +32,10 @@ The public demo is a separate Compose project with its own SQL Server container,
 
 The public demo session endpoint is enabled only when `DemoMode__Enabled=true`, accepts only the four fixed demo personas (including the seeded `demo.admin@office.vn` identity), is limited to ten requests per source IP per minute, issues a 30-minute access token, and does not issue a refresh token. Production configuration defaults demo mode off. Demo actions can modify demo data; those changes are discarded by the reset job.
 
+## Inspecting the demo database with DBeaver
+
+The demo SQL Server publishes `127.0.0.1:1435` on the Docker host and is not exposed on LAN interfaces. In DBeaver, select Microsoft SQL Server and use Host `127.0.0.1`, Port `1435`, Database `InternalMaintenanceDemoDb`, SQL Server Authentication, and the `DEMO_DB_USER` / `DEMO_DB_PASSWORD` values from `.env.demo`. Enable Trust Server Certificate if the driver requests it. After changing the Compose port mapping, apply it on the demo host with `docker compose -f docker-compose.demo.yml --env-file .env.demo up -d --force-recreate sqlserver-demo`; this recreates only the SQL container and preserves its named data volume.
+
 ## Daily reset
 
 Run `./schedule-demo-reset.ps1` once on the demo host and complete the Windows account prompt. Review the `InternalMaintenanceDemoReset` task in Task Scheduler and confirm its account can access Docker unattended. It runs daily at 03:00 local host time.
@@ -40,7 +44,7 @@ The task stops only `api-demo`, rotates the demo JWT signing key, drops and recr
 
 ## Operational boundaries
 
-- Production and demo use separate named volumes and Compose networks. The demo SQL service publishes no host port.
+- Production and demo use separate named volumes and Compose networks. The demo SQL service binds only to host loopback at port `1435` for local administration; it is not exposed to LAN interfaces.
 - The demo shares the production hostname but remains isolated by its Compose stack, API and database. Keep the `/demo` path route ahead of the self-host catch-all route in the locally-managed Tunnel config.
 - Do not place production database, JWT, R2 or email credentials in `.env.demo`.
 - Review demo resource limits against the host's available capacity. A separate Compose stack on the same machine does not isolate against host compromise or total host failure.

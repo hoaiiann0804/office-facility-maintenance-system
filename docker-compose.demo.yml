@@ -10,6 +10,9 @@ services:
       MSSQL_SA_PASSWORD: ${MSSQL_DEMO_SA_PASSWORD}
       MSSQL_PID: "Express"
       MSSQL_MEMORY_LIMIT_MB: "850"
+    ports:
+      # Local DBeaver access only; avoid Development (1433) and self-host (1434).
+      - "127.0.0.1:1435:1433"
     volumes:
       - imm_demo_sqlserver_data:/var/opt/mssql
     mem_limit: 1100m
