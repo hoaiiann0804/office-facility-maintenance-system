@@ -67,21 +67,51 @@ if ($LASTEXITCODE -ne 0) { throw "Selected image tag is not a commit contained i
 $env:IMM_IMAGE_TAG = $Tag
 $PrevTag = if (Test-Path $CurrentTagFile) { (Get-Content $CurrentTagFile -Raw).Trim() } else { "" }
 if (-not [string]::IsNullOrWhiteSpace($PrevTag) -and $PrevTag -notmatch '^([0-9a-fA-F]{40}|bootstrap-[0-9]{14})$') {
-    # Các bản deploy cũ có thể lưu SHA rút gọn; giữ image container đang chạy làm bootstrap thay thế.
-    Write-Warning "The saved deployment tag is from the legacy format; capturing the currently running images for rollback."
+    # SHA rút gọn trong state file cũ có thể vẫn trỏ tới image release đã lưu cục bộ.
+    $LegacyRollbackTag = if (Test-Path $LastTagFile) { (Get-Content $LastTagFile -Raw).Trim() } else { "" }
     $PrevTag = ""
 }
 
-# Lần chuyển từ image build tại host sang GHCR cần giữ image đang chạy làm mốc rollback.
+# Lần chuyển từ image local sang GHCR cần giữ một image rollback trước khi thay container.
 if ([string]::IsNullOrWhiteSpace($PrevTag)) {
     $PrevTag = "bootstrap-$(Get-Date -Format 'yyyyMMddHHmmss')"
-    foreach ($item in @(@{ Container = "imm-api-selfhost"; Image = $ApiImage }, @{ Container = "imm-web-selfhost"; Image = $WebImage })) {
-        $imageId = docker inspect -f "{{.Image}}" $item.Container 2>$null
-        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($imageId)) {
-            throw "Cannot capture the running image for $($item.Container); deploy is stopped before changing containers."
+    $services = @(
+        @{ Container = "imm-api-selfhost"; LegacyImage = "imm-api"; Image = $ApiImage },
+        @{ Container = "imm-web-selfhost"; LegacyImage = "imm-web"; Image = $WebImage }
+    )
+
+    # Khi Docker đã xóa image ID của container đang chạy, dùng cặp image SHA đã lưu ở lần deploy trước.
+    $canUsePreviousRelease = $LegacyRollbackTag -match '^[0-9a-fA-F]{7,40}$'
+    if ($canUsePreviousRelease) {
+        foreach ($service in $services) {
+            docker image inspect "$($service.LegacyImage):$LegacyRollbackTag" *> $null
+            if ($LASTEXITCODE -ne 0) { $canUsePreviousRelease = $false; break }
         }
-        docker image tag $imageId "$($item.Image):$PrevTag"
-        if ($LASTEXITCODE -ne 0) { throw "Could not retain the current image for rollback ($($item.Container))." }
+    }
+
+    if ($canUsePreviousRelease) {
+        Write-Warning "The running image record is unavailable. The bootstrap rollback will use the saved previous release $LegacyRollbackTag, not the current container image."
+        foreach ($service in $services) {
+            docker image tag "$($service.LegacyImage):$LegacyRollbackTag" "$($service.Image):$PrevTag"
+            if ($LASTEXITCODE -ne 0) { throw "Could not retain the saved rollback image for $($service.Container)." }
+        }
+    } else {
+        foreach ($service in $services) {
+            $imageId = docker inspect -f "{{.Image}}" $service.Container 2>$null
+            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($imageId)) {
+                throw "Cannot inspect the running image for $($service.Container); deployment stopped before changing containers."
+            }
+
+            # Chỉ tag Config.Image khi nó thực sự resolve về cùng image ID mà container đang chạy.
+            $configuredImage = docker inspect -f "{{.Config.Image}}" $service.Container 2>$null
+            $configuredImageId = docker image inspect -f "{{.Id}}" $configuredImage 2>$null
+            if ($LASTEXITCODE -ne 0 -or $configuredImageId -ne $imageId) {
+                throw "The image used by $($service.Container) is missing locally, and no saved previous release is available. Do not use $configuredImage as a rollback image because it does not match the running container. Deployment stopped before changing containers."
+            }
+
+            docker image tag $imageId "$($service.Image):$PrevTag"
+            if ($LASTEXITCODE -ne 0) { throw "Could not retain the running image for rollback ($($service.Container))." }
+        }
     }
 }
 
