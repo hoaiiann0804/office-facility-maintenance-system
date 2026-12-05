@@ -32,10 +32,7 @@ services:
       start_period: 30s
 
   api-selfhost:
-    image: imm-api:${IMM_IMAGE_TAG:-latest}
-    build:
-      context: .
-      dockerfile: src/Host/InternalMaintenance.Api/Dockerfile
+    image: ghcr.io/hoaiiann0804/office-facility-maintenance-system-api:${IMM_IMAGE_TAG:?deploy-selfhost.ps1 must set an immutable image tag}
     container_name: imm-api-selfhost
     restart: unless-stopped
     env_file:
@@ -66,14 +63,7 @@ services:
       start_period: 40s
 
   web-selfhost:
-    image: imm-web:${IMM_IMAGE_TAG:-latest}
-    build:
-      context: ./clients
-      dockerfile: Dockerfile
-      args:
-        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
-        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
-        VITE_ENABLE_DEMO_MODE: ${VITE_ENABLE_DEMO_MODE:-false}
+    image: ghcr.io/hoaiiann0804/office-facility-maintenance-system-web:${IMM_IMAGE_TAG:?deploy-selfhost.ps1 must set an immutable image tag}
     container_name: imm-web-selfhost
     restart: unless-stopped
     ports:

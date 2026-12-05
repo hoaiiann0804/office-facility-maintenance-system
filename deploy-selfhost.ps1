@@ -1,5 +1,7 @@
 param(
-    [switch]$SkipGitChecks
+    [Parameter(Mandatory = $true)]
+    [ValidatePattern('^[0-9a-fA-F]{40}$')]
+    [string]$Tag
 )
 
 $ErrorActionPreference = "Stop"
@@ -8,6 +10,9 @@ $ComposeFile = Join-Path $RepoRoot "docker-compose.selfhost.yml"
 $EnvFile = Join-Path $RepoRoot ".env.selfhost"
 $LastTagFile = Join-Path $RepoRoot ".last-deployed-tag"
 $CurrentTagFile = Join-Path $RepoRoot ".current-deployed-tag"
+$ApiImage = "ghcr.io/hoaiiann0804/office-facility-maintenance-system-api"
+$WebImage = "ghcr.io/hoaiiann0804/office-facility-maintenance-system-web"
+$Tag = $Tag.ToLowerInvariant()
 
 function Get-EnvValue {
     param([string]$Path, [string]$Key, [string]$Default = "")
@@ -19,134 +24,166 @@ function Get-EnvValue {
     return $Default
 }
 
+function Invoke-Compose {
+    param([string[]]$ComposeArgs)
+    & docker compose -f $ComposeFile --env-file $EnvFile @ComposeArgs
+    if ($LASTEXITCODE -ne 0) { throw "docker compose $($ComposeArgs -join ' ') failed." }
+}
+
+function Wait-SelfhostHealthy {
+    for ($attempt = 0; $attempt -lt 30; $attempt++) {
+        $apiHealth = docker inspect -f "{{.State.Health.Status}}" imm-api-selfhost 2>$null
+        $webHealth = docker inspect -f "{{.State.Health.Status}}" imm-web-selfhost 2>$null
+        if ($apiHealth -eq "healthy" -and $webHealth -eq "healthy") { return $true }
+        Start-Sleep -Seconds 3
+    }
+    return $false
+}
+
 if (-not (Test-Path $EnvFile)) {
-    throw "Chua co file .env.selfhost. Hay copy tu .env.selfhost.example va dien secrets."
+    throw "Missing .env.selfhost. Copy .env.selfhost.example and fill in the host-specific secrets first."
 }
 
-# 1. Kiem tra Git an toan
-if (-not $SkipGitChecks) {
-    $branch = (git rev-parse --abbrev-ref HEAD).Trim()
-    if ($branch -ne "main") {
-        throw "Chi duoc deploy tu nhanh 'main' (hien tai: $branch). Dung -SkipGitChecks neu muon bo qua."
-    }
-    $dirty = git status --porcelain
-    if (-not [string]::IsNullOrWhiteSpace($dirty)) {
-        throw "Working tree dang co thay doi chua commit. Hay commit/stash truoc khi deploy."
-    }
-    Write-Host "[Deploy] Dang cap nhat code moi nhat tu origin/main (--ff-only)..." -ForegroundColor Cyan
-    git pull --ff-only origin main
-    if ($LASTEXITCODE -ne 0) { throw "git pull --ff-only that bai." }
+# Chỉ deploy từ checkout main sạch để script/Compose trên host khớp với cấu hình đã review.
+$branch = (git -C $RepoRoot rev-parse --abbrev-ref HEAD).Trim()
+if ($branch -ne "main") { throw "Deploy must run from main (current branch: $branch)." }
+$dirty = git -C $RepoRoot status --porcelain
+if (-not [string]::IsNullOrWhiteSpace($dirty)) {
+    throw "The repository has uncommitted changes. Commit or stash them before deployment."
 }
 
-$NewTag = (git rev-parse --short HEAD).Trim()
+Write-Host "[Deploy] Fetching main to verify the selected release..." -ForegroundColor Cyan
+git -C $RepoRoot fetch origin main
+if ($LASTEXITCODE -ne 0) { throw "git fetch origin main failed." }
+$localHead = (git -C $RepoRoot rev-parse HEAD).Trim()
+$originHead = (git -C $RepoRoot rev-parse origin/main).Trim()
+if ($localHead -ne $originHead) {
+    throw "This checkout is not at origin/main. Run 'git pull --ff-only origin main' and retry."
+}
+git -C $RepoRoot merge-base --is-ancestor $Tag origin/main
+if ($LASTEXITCODE -ne 0) { throw "Selected image tag is not a commit contained in origin/main." }
+
+# Compose nội suy IMM_IMAGE_TAG trên toàn bộ file, kể cả khi chỉ thao tác SQL.
+$env:IMM_IMAGE_TAG = $Tag
 $PrevTag = if (Test-Path $CurrentTagFile) { (Get-Content $CurrentTagFile -Raw).Trim() } else { "" }
-if (-not [string]::IsNullOrWhiteSpace($PrevTag) -and $PrevTag -ne $NewTag) {
-    Set-Content -Path $LastTagFile -Value $PrevTag -NoNewline
+if (-not [string]::IsNullOrWhiteSpace($PrevTag) -and $PrevTag -notmatch '^([0-9a-fA-F]{40}|bootstrap-[0-9]{14})$') {
+    # Các bản deploy cũ có thể lưu SHA rút gọn; giữ image container đang chạy làm bootstrap thay thế.
+    Write-Warning "The saved deployment tag is from the legacy format; capturing the currently running images for rollback."
+    $PrevTag = ""
 }
 
-# 2. Dam bao SQL Server healthy va khoi tao DB + user rieng (khong dung sa cho app)
-Write-Host "[Deploy] Khoi dong/kiem tra sqlserver-selfhost..." -ForegroundColor Cyan
-docker compose -f $ComposeFile --env-file $EnvFile up -d sqlserver-selfhost
+# Lần chuyển từ image build tại host sang GHCR cần giữ image đang chạy làm mốc rollback.
+if ([string]::IsNullOrWhiteSpace($PrevTag)) {
+    $PrevTag = "bootstrap-$(Get-Date -Format 'yyyyMMddHHmmss')"
+    foreach ($item in @(@{ Container = "imm-api-selfhost"; Image = $ApiImage }, @{ Container = "imm-web-selfhost"; Image = $WebImage })) {
+        $imageId = docker inspect -f "{{.Image}}" $item.Container 2>$null
+        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($imageId)) {
+            throw "Cannot capture the running image for $($item.Container); deploy is stopped before changing containers."
+        }
+        docker image tag $imageId "$($item.Image):$PrevTag"
+        if ($LASTEXITCODE -ne 0) { throw "Could not retain the current image for rollback ($($item.Container))." }
+    }
+}
 
+# Khởi động SQL hiện hữu và giữ nguyên named volume; API có thể áp dụng EF migration lúc startup.
+Write-Host "[Deploy] Ensuring self-host SQL Server is healthy..." -ForegroundColor Cyan
+Invoke-Compose -ComposeArgs @("up", "-d", "sqlserver-selfhost")
+for ($attempt = 0; $attempt -lt 30; $attempt++) {
+    $sqlHealth = docker inspect -f "{{.State.Health.Status}}" imm-sqlserver-selfhost 2>$null
+    if ($sqlHealth -eq "healthy") { break }
+    Start-Sleep -Seconds 3
+}
+if ((docker inspect -f "{{.State.Health.Status}}" imm-sqlserver-selfhost 2>$null) -ne "healthy") {
+    throw "sqlserver-selfhost did not become healthy."
+}
+
+# Lưu snapshot trước khi đổi phiên bản ứng dụng; script không tự restore DB khi rollback code.
+$BackupDir = (Get-EnvValue -Path $EnvFile -Key "BACKUP_DIR" -Default "C:\ImmBackups") -replace '/', '\'
+New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
 $SaPassword = Get-EnvValue -Path $EnvFile -Key "MSSQL_SA_PASSWORD"
 $AppDbUser = Get-EnvValue -Path $EnvFile -Key "APP_DB_USER" -Default "imm_app"
 $AppDbPassword = Get-EnvValue -Path $EnvFile -Key "APP_DB_PASSWORD"
-$BackupDir = (Get-EnvValue -Path $EnvFile -Key "BACKUP_DIR" -Default "C:\ImmBackups") -replace '/', '\'
-New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
-
-# Cho sqlserver-selfhost healthy
-for ($i = 0; $i -lt 30; $i++) {
-    $health = docker inspect -f "{{.State.Health.Status}}" imm-sqlserver-selfhost 2>$null
-    if ($health -eq "healthy") { break }
-    Start-Sleep -Seconds 3
+if ([string]::IsNullOrWhiteSpace($SaPassword) -or [string]::IsNullOrWhiteSpace($AppDbPassword)) {
+    throw "MSSQL_SA_PASSWORD and APP_DB_PASSWORD must be set in .env.selfhost."
 }
-if ((docker inspect -f "{{.State.Health.Status}}" imm-sqlserver-selfhost) -ne "healthy") {
-    throw "sqlserver-selfhost khong dat trang thai healthy."
-}
+$SqlUserNameLiteral = $AppDbUser.Replace("'", "''")
+$SqlPasswordLiteral = $AppDbPassword.Replace("'", "''")
+$SqlUserIdentifier = $AppDbUser.Replace("]", "]]")
 
-# Khoi tao DB, Recovery SIMPLE (tranh phinh log o D), va user rieng imm_app
-# Tach thanh 2 batch vi SQL Server compile USE [InternalMaintenanceDb] truoc khi CREATE DATABASE chay
-Write-Host "[Deploy] Dam bao DB va user rieng [$AppDbUser] ton tai..." -ForegroundColor Cyan
+# Bảo đảm database và app login tồn tại trên lần cài mới, nhưng không thay đổi dữ liệu đang có.
 $initBatch1 = @"
 IF DB_ID(N'InternalMaintenanceDb') IS NULL
 BEGIN
     CREATE DATABASE [InternalMaintenanceDb];
 END;
 ALTER DATABASE [InternalMaintenanceDb] SET RECOVERY SIMPLE;
-IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'$AppDbUser')
+IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'$SqlUserNameLiteral')
 BEGIN
-    CREATE LOGIN [$AppDbUser] WITH PASSWORD = N'$AppDbPassword', CHECK_POLICY = ON;
+    CREATE LOGIN [$SqlUserIdentifier] WITH PASSWORD = N'$SqlPasswordLiteral', CHECK_POLICY = ON;
 END;
 "@
 docker exec imm-sqlserver-selfhost /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P $SaPassword -C -b -Q $initBatch1
-if ($LASTEXITCODE -ne 0) { throw "Khoi tao DB/Login that bai." }
+if ($LASTEXITCODE -ne 0) { throw "Could not ensure the self-host database and application login." }
 
 $initBatch2 = @"
-IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'$AppDbUser')
+IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'$SqlUserNameLiteral')
 BEGIN
-    CREATE USER [$AppDbUser] FOR LOGIN [$AppDbUser];
+    CREATE USER [$SqlUserIdentifier] FOR LOGIN [$SqlUserIdentifier];
 END;
-ALTER ROLE db_datareader ADD MEMBER [$AppDbUser];
-ALTER ROLE db_datawriter ADD MEMBER [$AppDbUser];
-ALTER ROLE db_ddladmin ADD MEMBER [$AppDbUser];
+ALTER ROLE db_datareader ADD MEMBER [$SqlUserIdentifier];
+ALTER ROLE db_datawriter ADD MEMBER [$SqlUserIdentifier];
+ALTER ROLE db_ddladmin ADD MEMBER [$SqlUserIdentifier];
 "@
 docker exec imm-sqlserver-selfhost /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P $SaPassword -d InternalMaintenanceDb -C -b -Q $initBatch2
-if ($LASTEXITCODE -ne 0) { throw "Khoi tao user DB that bai." }
+if ($LASTEXITCODE -ne 0) { throw "Could not ensure the self-host application database user." }
 
-# 3. Backup DB truoc khi deploy (neu da co bang du lieu)
 $tableCount = docker exec imm-sqlserver-selfhost /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P $SaPassword -C -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM [InternalMaintenanceDb].sys.tables;"
+if ($LASTEXITCODE -ne 0) { throw "Could not inspect the self-host database before deployment." }
 if ([int]($tableCount.Trim()) -gt 0) {
     & (Join-Path $RepoRoot "backup-selfhost.ps1")
+    if ($LASTEXITCODE -ne 0) { throw "Pre-deployment database backup failed." }
 } else {
-    Write-Host "[Deploy] DB moi tinh, bo qua pre-deploy backup." -ForegroundColor DarkGray
+    Write-Host "[Deploy] Database has no tables; skipping the pre-deployment backup." -ForegroundColor DarkGray
 }
 
-# 4. Build va thay the container voi tag git SHA
-Write-Host "[Deploy] Build & khoi chay version $NewTag (downtime ngan co kiem soat)..." -ForegroundColor Cyan
-$env:IMM_IMAGE_TAG = $NewTag
-docker compose -f $ComposeFile --env-file $EnvFile up -d --build
-if ($LASTEXITCODE -ne 0) {
-    Write-Warning "Build/Start that bai!"
-    if (-not [string]::IsNullOrWhiteSpace($PrevTag)) {
-        & (Join-Path $RepoRoot "rollback-selfhost.ps1") -Tag $PrevTag
+# Image được build/test ở GitHub, host chỉ pull đúng SHA đã được người vận hành chọn.
+Write-Host "[Deploy] Pulling API and web images for $Tag..." -ForegroundColor Cyan
+Invoke-Compose -ComposeArgs @("pull", "api-selfhost", "web-selfhost")
+
+try {
+    Write-Host "[Deploy] Starting self-host API and web containers..." -ForegroundColor Cyan
+    Invoke-Compose -ComposeArgs @("up", "-d", "--no-build", "api-selfhost", "web-selfhost")
+
+    if (-not (Wait-SelfhostHealthy)) { throw "API or web container did not become healthy within 90 seconds." }
+    $webPort = Get-EnvValue -Path $EnvFile -Key "SELFHOST_WEB_PORT" -Default "5180"
+    $httpStatus = curl.exe --fail --silent --show-error --output NUL --write-out "%{http_code}" "http://127.0.0.1:$webPort/"
+    if ($LASTEXITCODE -ne 0 -or $httpStatus -ne "200") { throw "Self-host web smoke check failed (HTTP $httpStatus)." }
+}
+catch {
+    Write-Warning "Deployment failed. Restoring the previous application images ($PrevTag)..."
+    try {
+        & (Join-Path $RepoRoot "rollback-selfhost.ps1") -Tag $PrevTag -NoStateUpdate
+        if ($LASTEXITCODE -ne 0) { Write-Warning "Automatic application rollback did not complete successfully." }
     }
-    throw "Deploy that bai."
+    catch { Write-Warning "Automatic application rollback failed: $($_.Exception.Message)" }
+    throw
 }
 
-# 5. Cho api-selfhost & web-selfhost healthy
-$ok = $false
-for ($i = 0; $i -lt 30; $i++) {
-    $apiH = docker inspect -f "{{.State.Health.Status}}" imm-api-selfhost 2>$null
-    $webH = docker inspect -f "{{.State.Health.Status}}" imm-web-selfhost 2>$null
-    if ($apiH -eq "healthy" -and $webH -eq "healthy") { $ok = $true; break }
-    Start-Sleep -Seconds 3
+if (-not [string]::IsNullOrWhiteSpace($PrevTag) -and $PrevTag -ne $Tag) {
+    Set-Content -Path $LastTagFile -Value $PrevTag -NoNewline
 }
+Set-Content -Path $CurrentTagFile -Value $Tag -NoNewline
 
-if (-not $ok) {
-    Write-Warning "Container khong dat healthy sau khi deploy! Dang tu dong rollback..."
-    if (-not [string]::IsNullOrWhiteSpace($PrevTag)) {
-        & (Join-Path $RepoRoot "rollback-selfhost.ps1") -Tag $PrevTag
-    }
-    throw "Deploy that bai do healthcheck."
-}
-
-Set-Content -Path $CurrentTagFile -Value $NewTag -NoNewline
-
-# 6. Giu 3 ban image gan nhat, xoa image cu hon & dangling (khong dung builder prune de giu 20GB Engine GC)
-foreach ($repo in @("imm-api", "imm-web")) {
-    $oldTags = docker images $repo --format "{{.Tag}}|{{.CreatedAt}}" |
-        Where-Object { $_ -notmatch '^<none>' -and $_ -notmatch "^$NewTag\|" } |
-        Select-Object -Skip 2
-    foreach ($entry in $oldTags) {
-        $tagToRemove = ($entry -split '\|')[0]
-        if (-not [string]::IsNullOrWhiteSpace($tagToRemove) -and $tagToRemove -ne $PrevTag) {
-            docker rmi "${repo}:${tagToRemove}" 2>$null | Out-Null
+# Chỉ giữ image đang chạy và một mốc rollback cho mỗi service để kiểm soát dung lượng host.
+foreach ($image in @($ApiImage, $WebImage)) {
+    $imageTags = docker image ls $image --format "{{.Tag}}"
+    foreach ($oldTag in $imageTags) {
+        if ($oldTag -and $oldTag -ne $Tag -and $oldTag -ne $PrevTag -and ($oldTag -match '^[0-9a-f]{40}$' -or $oldTag -match '^bootstrap-[0-9]{14}$')) {
+            docker image rm "${image}:$oldTag" 2>$null | Out-Null
         }
     }
 }
-docker image prune -f | Out-Null
 
-$SelfhostWebPort = Get-EnvValue -Path $EnvFile -Key "SELFHOST_WEB_PORT" -Default "5180"
-Write-Host "[Deploy] THANH CONG! Phien ban $NewTag dang chay tai http://127.0.0.1:$SelfhostWebPort" -ForegroundColor Green
+$webPort = Get-EnvValue -Path $EnvFile -Key "SELFHOST_WEB_PORT" -Default "5180"
+Write-Host "[Deploy] SUCCESS: $Tag is serving on http://127.0.0.1:$webPort" -ForegroundColor Green
 docker system df
-
