@@ -72,6 +72,19 @@ public sealed class ChangePasswordHandler(AppDbContext db)
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
         user.MustChangePassword = false;
         user.UpdatedAt = DateTime.UtcNow;
+
+        // Đổi mật khẩu là ranh giới tin cậy mới; thu hồi mọi refresh token để thiết bị cũ
+        // không thể tiếp tục tạo phiên bằng thông tin xác thực trước đó.
+        var activeRefreshTokens = await db.RefreshTokens
+            .Where(token => token.UserId == userId && !token.IsRevoked)
+            .ToListAsync(cancellationToken);
+        var revokedAt = DateTime.UtcNow;
+        foreach (var token in activeRefreshTokens)
+        {
+            token.IsRevoked = true;
+            token.RevokedAt = revokedAt;
+        }
+
         await db.SaveChangesAsync(cancellationToken);
 
         return ServiceResult.Success(StatusCodes.Status200OK);
