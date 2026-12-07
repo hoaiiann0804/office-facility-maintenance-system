@@ -31,6 +31,7 @@ coverage/
 *.tsbuildinfo
 
 # IDE / Editor Files
+.idea/
 .vs/
 .vscode/
 *.user
