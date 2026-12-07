@@ -1,9 +1,7 @@
 using Google.Apis.Auth;
 using InternalMaintenance.BuildingBlocks.Results;
 using InternalMaintenance.Identity.Contracts;
-using InternalMaintenance.Identity.Domain;
 using InternalMaintenance.Identity.Infrastructure.Features.Auth.Common;
-using InternalMaintenance.Organization.Contracts;
 using InternalMaintenance.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -33,7 +31,6 @@ namespace InternalMaintenance.Identity.Infrastructure.Features.Auth.GoogleLogin;
 public sealed class GoogleLoginHandler(
     AppDbContext db,
     IConfiguration configuration,
-    IOrganizationDirectory organizationDirectory,
     AuthTokenIssuer tokenIssuer)
 {
     public async Task<ServiceResult<LoginResponse>> HandleAsync(
@@ -90,57 +87,30 @@ public sealed class GoogleLoginHandler(
 
         var email = payload.Email.Trim().ToLower();
 
-        // Giữ cả 2 lần ghi (tạo User mới để lấy Id + tạo RefreshToken) trong cùng 1 transaction
-        // để tránh trường hợp tạo User xong nhưng lỗi khi lưu RefreshToken.
-        await using var loginTransaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
         var user = await db.Users
             .Include(u => u.Role)
             .FirstOrDefaultAsync(u => u.Email.ToLower() == email, cancellationToken);
 
         if (user is null)
         {
-            var staffRole = await db.Roles.FirstOrDefaultAsync(r => r.Name == UserRoles.Staff, cancellationToken)
-                ?? await db.Roles.FirstAsync(cancellationToken);
-
-            // Giao tiếp liên module qua IOrganizationDirectory để lấy phòng ban mặc định
-            var defaultDepartmentId = await organizationDirectory.GetDefaultDepartmentIdAsync(cancellationToken);
-
-            user = new User
-            {
-                FullName = !string.IsNullOrWhiteSpace(payload.Name) ? payload.Name : payload.Email,
-                Email = email,
-                PasswordHash = BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString("N")),
-                RoleId = staffRole.Id,
-                Role = staffRole,
-                DepartmentId = defaultDepartmentId,
-                IsActive = true,
-                MustChangePassword = false,
-                CreatedAt = DateTime.UtcNow,
-                LastLoginAt = DateTime.UtcNow
-            };
-
-            db.Users.Add(user);
-            await db.SaveChangesAsync(cancellationToken);
+            // Google chỉ xác minh danh tính, không thay quyền của quản trị viên quyết định ai được vào hệ thống.
+            return ServiceResult<LoginResponse>.Fail(
+                StatusCodes.Status403Forbidden,
+                "This Google account has not been provisioned. Contact your administrator.");
         }
-        else
+
+        if (!user.IsActive)
         {
-            if (!user.IsActive)
-            {
-                return ServiceResult<LoginResponse>.Fail(
-                    StatusCodes.Status403Forbidden,
-                    "Your account has been deactivated. Please contact the administrator.");
-            }
-
-            user.LastLoginAt = DateTime.UtcNow;
-            if (string.IsNullOrWhiteSpace(user.FullName) && !string.IsNullOrWhiteSpace(payload.Name))
-            {
-                user.FullName = payload.Name;
-            }
+            return ServiceResult<LoginResponse>.Fail(
+                StatusCodes.Status403Forbidden,
+                "Your account has been deactivated. Please contact the administrator.");
         }
+
+        user.LastLoginAt = DateTime.UtcNow;
+        if (string.IsNullOrWhiteSpace(user.FullName) && !string.IsNullOrWhiteSpace(payload.Name))
+            user.FullName = payload.Name;
 
         var response = await tokenIssuer.IssueLoginResponseAsync(user, cancellationToken);
-        await loginTransaction.CommitAsync(cancellationToken);
 
         return ServiceResult<LoginResponse>.Success(response);
     }

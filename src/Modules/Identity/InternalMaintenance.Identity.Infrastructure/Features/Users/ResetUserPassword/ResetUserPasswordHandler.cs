@@ -46,6 +46,17 @@ public sealed class ResetUserPasswordHandler(AppDbContext db)
         user.MustChangePassword = true;
         user.UpdatedAt = DateTime.UtcNow;
 
+        // Reset mật khẩu thường xảy ra khi nghi ngờ lộ thông tin; mọi phiên cũ phải mất khả năng refresh.
+        var activeRefreshTokens = await db.RefreshTokens
+            .Where(token => token.UserId == user.Id && !token.IsRevoked)
+            .ToListAsync(cancellationToken);
+        var revokedAt = DateTime.UtcNow;
+        foreach (var token in activeRefreshTokens)
+        {
+            token.IsRevoked = true;
+            token.RevokedAt = revokedAt;
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult.Success();
     }

@@ -107,6 +107,14 @@ export function getFriendlyErrorMessage(
 
   if (axios.isAxiosError(error)) {
     // 1. Kiểm tra HTTP Status Code đặc biệt
+    if (error.response?.status === 429) {
+      const retryAfterHeader = error.response.headers?.["retry-after"];
+      const retryAfterSeconds = Number(retryAfterHeader);
+      if (Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
+        return `Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau ${Math.ceil(retryAfterSeconds)} giây.`;
+      }
+      return "Bạn đã gửi quá nhiều yêu cầu. Vui lòng đợi một chút rồi thử lại.";
+    }
     if (error.response?.status === 403) {
       return "Bạn không có quyền thực hiện thao tác này.";
     }

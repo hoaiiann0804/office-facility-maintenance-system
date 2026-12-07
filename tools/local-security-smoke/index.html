@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local Security Smoke Tests</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; background:#09111f; color:#e8eef8; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:radial-gradient(circle at 12% 0%,#14294a 0,transparent 35%),#09111f; min-height:100vh; }
+    header { padding:26px clamp(18px,4vw,56px) 20px; border-bottom:1px solid #25344c; display:flex; justify-content:space-between; gap:20px; align-items:center; }
+    h1 { margin:0; font-size:clamp(22px,3vw,32px); letter-spacing:-.04em; }
+    .subtitle { color:#9fb0c9; margin-top:7px; font-size:14px; }
+    .pill { border:1px solid #3d506e; border-radius:999px; padding:8px 12px; color:#b8c7dc; font-size:12px; white-space:nowrap; }
+    main { max-width:1200px; margin:auto; padding:24px clamp(16px,4vw,48px) 60px; }
+    .guard { display:grid; grid-template-columns:minmax(220px,1fr) 1fr auto; gap:12px; align-items:end; background:#101c2e; border:1px solid #293c58; border-radius:16px; padding:18px; }
+    label { display:block; color:#aebed3; font-size:12px; margin-bottom:7px; }
+    input { width:100%; background:#091321; border:1px solid #344862; border-radius:9px; padding:11px 12px; color:#eef5ff; outline:none; }
+    input:focus { border-color:#56a3ff; box-shadow:0 0 0 3px #287de522; }
+    button { border:0; border-radius:9px; background:#3988f5; color:white; font-weight:700; padding:11px 15px; cursor:pointer; transition:.15s; }
+    button:hover { background:#5a9eff; transform:translateY(-1px); }
+    button:disabled { cursor:not-allowed; opacity:.45; transform:none; }
+    .guard-state { grid-column:1/-1; min-height:19px; color:#a8bad3; font-size:13px; }
+    .guard-state.ok { color:#73e2b0; } .guard-state.bad { color:#ff8b9a; }
+    .notice { margin:18px 0; padding:14px 16px; border-radius:12px; background:#302818; border:1px solid #6d5527; color:#f4dda0; line-height:1.5; font-size:13px; }
+    .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+    .card { background:linear-gradient(145deg,#111e31,#0f1928); border:1px solid #293a53; border-radius:16px; padding:18px; min-width:0; }
+    .card-top { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
+    .case-title { display:flex; gap:11px; align-items:center; }
+    .num { width:31px; height:31px; display:grid; place-items:center; border-radius:10px; background:#1e3d65; color:#90c2ff; font-weight:800; }
+    h2 { font-size:16px; margin:0; }
+    .desc { color:#9eafc7; font-size:13px; line-height:1.5; margin:13px 0 14px; min-height:38px; }
+    .badge { font-size:11px; font-weight:750; border-radius:999px; padding:6px 9px; background:#283449; color:#b9c6d9; }
+    .badge.pass { background:#123b32; color:#7ce4b5; } .badge.fail { background:#4a202b; color:#ff9aa5; } .badge.running { background:#3c3218; color:#f1d17e; }
+    .run { width:100%; }
+    .result { margin-top:12px; padding:11px; border-radius:10px; background:#091321; border:1px solid #26364d; min-height:48px; color:#afc0d7; font:12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .credentials { margin:0 0 14px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+    .wide { grid-column:1/-1; }
+    .foot { margin-top:20px; color:#8294ad; font-size:12px; line-height:1.6; }
+    @media(max-width:760px) { .grid { grid-template-columns:1fr; } .guard { grid-template-columns:1fr; } .credentials { grid-template-columns:1fr; } .wide { grid-column:auto; } header { align-items:flex-start; flex-direction:column; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div><h1>Local Security Smoke Tests</h1><div class="subtitle">7 kiểm tra bảo mật · kết quả trực quan · chạy hoàn toàn trên máy local</div></div>
+    <div class="pill">127.0.0.1 · No Postman · No npm dependencies</div>
+  </header>
+  <main>
+    <section class="guard">
+      <div><label for="apiBase">API local</label><input id="apiBase" value="http://localhost:5253" spellcheck="false"></div>
+      <div><label for="adminEmail">Admin Development</label><input id="adminEmail" value="admin@test.com" autocomplete="username"></div>
+      <div><label for="adminPassword">Mật khẩu Admin</label><input id="adminPassword" type="password" value="Temp@123456" autocomplete="current-password"></div>
+      <button id="connect">Kiểm tra môi trường</button>
+      <div id="guardState" class="guard-state">Chưa kết nối. Dashboard sẽ từ chối chạy nếu API không báo environment là Development.</div>
+    </section>
+    <div class="notice"><b>An toàn dữ liệu:</b> case 2–4 tạo hoặc reset duy nhất tài khoản <code>security-smoke@local.test</code>. Không dùng dashboard này với Production. Case 6–7 gửi burst request; dừng frontend/dev client khác trước khi chạy để quota không bị lẫn.</div>
+
+    <section class="card" style="margin-bottom:14px">
+      <div class="card-top"><div><h2>Tài khoản kiểm tra</h2><div class="subtitle">Chỉ dùng tài khoản local; thông tin không lưu xuống trình duyệt.</div></div><span id="accountBadge" class="badge">Chưa chuẩn bị</span></div>
+      <div class="credentials" style="margin-top:15px;margin-bottom:0">
+        <div><label for="normalEmail">User bình thường</label><input id="normalEmail" value="staff@test.com" autocomplete="username"></div>
+        <div><label for="normalPassword">Mật khẩu user</label><input id="normalPassword" type="password" value="Temp@123456" autocomplete="current-password"></div>
+        <div class="wide"><label for="googleToken">Google ID token hợp lệ của email chưa provision (chỉ Case 5)</label><input id="googleToken" type="password" placeholder="Dán ID token từ Google Sign-In local; không lưu lại"></div>
+      </div>
+    </section>
+
+    <section class="grid" id="cases">
+      <article class="card" data-case="1"><div class="card-top"><div class="case-title"><span class="num">1</span><h2>User thường truy cập API</h2></div><span class="badge">Chờ chạy</span></div><p class="desc">Đăng nhập bằng Staff Development, đọc hồ sơ hiện tại và danh sách ticket.</p><button class="run" disabled>Chạy case</button><div class="result">Kỳ vọng: login, /auth/me và /tickets đều trả 200; MustChangePassword=false.</div></article>
+      <article class="card" data-case="2"><div class="card-top"><div class="case-title"><span class="num">2</span><h2>Ép đổi mật khẩu ở backend</h2></div><span class="badge">Chờ chạy</span></div><p class="desc">Tạo/reuse user disposable, đăng nhập mật khẩu tạm, thử gọi API nghiệp vụ và /auth/me.</p><button class="run" disabled>Chạy case</button><div class="result">Kỳ vọng: /auth/me = 200; /tickets = 403.</div></article>
+      <article class="card" data-case="3"><div class="card-top"><div class="case-title"><span class="num">3</span><h2>Admin reset thu hồi refresh token</h2></div><span class="badge">Chờ chạy</span></div><p class="desc">Admin reset user disposable sau khi nó có refresh token đang hoạt động.</p><button class="run" disabled>Chạy case</button><div class="result">Kỳ vọng: refresh token cũ = 401; mật khẩu tạm mới đăng nhập được và vẫn bị bắt đổi.</div></article>
+      <article class="card" data-case="4"><div class="card-top"><div class="case-title"><span class="num">4</span><h2>Đổi mật khẩu thu hồi phiên cũ</h2></div><span class="badge">Chờ chạy</span></div><p class="desc">User disposable tự đổi mật khẩu, sau đó dashboard thử refresh bằng token trước khi đổi.</p><button class="run" disabled>Chạy case</button><div class="result">Kỳ vọng: refresh token cũ = 401; login mật khẩu mới thành công, cờ bắt đổi=false.</div></article>
+      <article class="card" data-case="5"><div class="card-top"><div class="case-title"><span class="num">5</span><h2>Google SSO không tự provision</h2></div><span class="badge">Chờ chạy</span></div><p class="desc">Gửi Google ID token hợp lệ của email chưa tồn tại trong database local.</p><button class="run" disabled>Chạy case</button><div class="result">Kỳ vọng: Google login = 403 và email không được thêm vào Users.</div></article>
+      <article class="card" data-case="6"><div class="card-top"><div class="case-title"><span class="num">6</span><h2>Rate limit login</h2></div><span class="badge">Chờ chạy</span></div><p class="desc">Gửi 12 lần login sai trong cùng một phút. Nên chạy sau cùng các case ít request.</p><button class="run" disabled>Chạy case</button><div class="result">Kỳ vọng: có phản hồi 401 ban đầu và 429 khi vượt auth quota 10/phút.</div></article>
+      <article class="card" data-case="7"><div class="card-top"><div class="case-title"><span class="num">7</span><h2>Rate limit toàn API</h2></div><span class="badge">Chờ chạy</span></div><p class="desc">Gửi 320 request chỉ đọc /auth/me, tối đa 12 request đồng thời, để vượt global quota.</p><button class="run" disabled>Chạy case</button><div class="result">Kỳ vọng: có 200 trước ngưỡng và 429 sau ngưỡng 300/phút. Health check vẫn độc lập.</div></article>
+    </section>
+    <div class="foot">Case 2 → 3 → 4 có trạng thái liên tiếp trong bộ nhớ trang. Nếu refresh trang, chạy lại Case 2 để dựng lại fixture. Case 6–7 chờ đủ 65 giây không gọi API trước khi bắn burst để quota bắt đầu từ cửa sổ sạch.</div>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const state = { connected:false, api:'', adminToken:'', fixture:null, lastApiCall:0, lastAuthCall:0 };
+    const cards = [...document.querySelectorAll('[data-case]')];
+    const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+    const base = () => $('apiBase').value.trim().replace(/\/+$/, '');
+    const setGuard = (text, type='') => { $('guardState').textContent=text; $('guardState').className=`guard-state ${type}`; };
+    function paint(id, kind, text) {
+      const card=document.querySelector(`[data-case="${id}"]`);
+      const badge=card.querySelector('.badge');
+      badge.className=`badge ${kind}`;
+      badge.textContent=kind==='running'?'Đang chạy':kind==='pass'?'ĐẠT':kind==='fail'?'LỖI':'Chờ chạy';
+      card.querySelector('.result').textContent=text;
+    }
+    function refreshButtons() {
+      cards.forEach(card => {
+        const n=Number(card.dataset.case);
+        const enabled=state.connected && (n===1 || n===2 || n===5 || n===6 || n===7 || (n===3 && state.fixture?.refreshToken) || (n===4 && state.fixture?.password && state.fixture?.refreshToken));
+        card.querySelector('button').disabled=!enabled;
+      });
+    }
+    function localApiBase() {
+      const u=new URL(base());
+      if (!['localhost','127.0.0.1','[::1]'].includes(u.hostname)) throw new Error('API phải chạy trên localhost/127.0.0.1. Remote host bị chặn.');
+      return u.origin;
+    }
+    async function request(path, {method='GET',token='',body,auth=false}={}) {
+      const headers={};
+      if (body!==undefined) headers['Content-Type']='application/json';
+      if (token) headers.Authorization=`Bearer ${token}`;
+      state.lastApiCall=Date.now(); if (auth) state.lastAuthCall=Date.now();
+      const response=await fetch(`${localApiBase()}${path}`,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
+      const text=await response.text();
+      let data=null; try { data=text?JSON.parse(text):null; } catch { data=text; }
+      return {status:response.status,data};
+    }
+    async function assertDevelopment() {
+      const response=await request('/');
+      if (response.status!==200 || response.data?.environment!=='Development')
+        throw new Error(`Dừng vì API không xác nhận Development. HTTP ${response.status}; environment=${response.data?.environment??'không rõ'}.`);
+      state.connected=true; state.api=localApiBase(); $('guardState').textContent=`Đã kết nối ${state.api} · environment=${response.data.environment} · database chưa bị runner thay đổi.`; $('guardState').className='guard-state ok';
+      refreshButtons();
+    }
+    async function login(email,password) { return request('/api/auth/login',{method:'POST',body:{email,password},auth:true}); }
+    async function loginAdmin() {
+      const result=await login($('adminEmail').value.trim(),$('adminPassword').value);
+      if(result.status!==200 || !result.data?.accessToken) throw new Error(`Admin login thất bại (${result.status}): ${message(result.data)}`);
+      state.adminToken=result.data.accessToken; return result.data;
+    }
+    function message(data) { return data?.message || JSON.stringify(data); }
+    async function findUser(token,email) {
+      const result=await request(`/api/users?page=1&pageSize=100&keyword=${encodeURIComponent(email)}`,{token});
+      if(result.status!==200) throw new Error(`Không tìm được user bằng Admin API (${result.status}).`);
+      return result.data?.items?.find(user=>user.email?.toLowerCase()===email.toLowerCase())||null;
+    }
+    async function ensureFixture() {
+      const admin=await loginAdmin();
+      const email='security-smoke@local.test';
+      let user=await findUser(state.adminToken,email);
+      const temp='LocalSmoke!Temp123';
+      if(!user) {
+        const staff=await findUser(state.adminToken,$('normalEmail').value.trim());
+        if(!staff?.roleId || !staff?.departmentId) throw new Error('Không tìm được Staff có RoleId và DepartmentId. Kiểm tra seed Development.');
+        const created=await request('/api/users',{method:'POST',token:state.adminToken,body:{fullName:'Local Security Smoke',email,temporaryPassword:temp,roleId:staff.roleId,departmentId:staff.departmentId}});
+        if(created.status!==201) throw new Error(`Tạo disposable user thất bại (${created.status}): ${message(created.data)}`);
+        user=created.data;
+      } else {
+        const reset=await request(`/api/users/${user.id}/reset-password`,{method:'PATCH',token:state.adminToken,body:{temporaryPassword:temp}});
+        if(reset.status!==200) throw new Error(`Reset disposable user thất bại (${reset.status}): ${message(reset.data)}`);
+      }
+      const signedIn=await login(email,temp);
+      if(signedIn.status!==200) throw new Error(`Disposable user không đăng nhập được (${signedIn.status}): ${message(signedIn.data)}`);
+      state.fixture={id:user.id,email,password:temp,accessToken:signedIn.data.accessToken,refreshToken:signedIn.data.refreshToken,mustChangePassword:signedIn.data.mustChangePassword};
+      $('accountBadge').textContent=`Fixture local: ${email}`; $('accountBadge').className='badge pass';
+      return {admin, user, session:signedIn.data};
+    }
+    async function waitCleanWindow(lastActivity) {
+      const waitMs=Math.max(0,65000-(Date.now()-lastActivity));
+      if(waitMs) {
+        const end=Date.now()+waitMs;
+        while(Date.now()<end) { setGuard(`Đang chờ ${Math.ceil((end-Date.now())/1000)}s để quota local sạch. Không gửi request khác tới API trong lúc này.`,''); await sleep(500); }
+      }
+    }
+    async function runCase(id) {
+      paint(id,'running','Đang gọi API local…');
+      try {
+        await assertDevelopment();
+        let details='';
+        if(id===1) {
+          const result=await login($('normalEmail').value.trim(),$('normalPassword').value);
+          if(result.status!==200) throw new Error(`Login user thường: ${result.status} ${message(result.data)}`);
+          const me=await request('/api/auth/me',{token:result.data.accessToken});
+          const tickets=await request('/api/tickets?page=1&pageSize=1',{token:result.data.accessToken});
+          if(me.status!==200 || me.data?.mustChangePassword!==false || tickets.status!==200) throw new Error(`me=${me.status}, mustChangePassword=${me.data?.mustChangePassword}, tickets=${tickets.status}`);
+          details=`PASS · login=200 · /auth/me=200 · mustChangePassword=false · /tickets=200 · ${me.data.email}`;
+        }
+        if(id===2) {
+          const {session}=await ensureFixture();
+          const me=await request('/api/auth/me',{token:session.accessToken});
+          const tickets=await request('/api/tickets?page=1&pageSize=1',{token:session.accessToken});
+          if(session.mustChangePassword!==true || me.status!==200 || tickets.status!==403) throw new Error(`mustChangePassword=${session.mustChangePassword}; me=${me.status}; tickets=${tickets.status}`);
+          details=`PASS · fixture=${state.fixture.email} · login.mustChangePassword=true · /auth/me=200 · /tickets=403`;
+        }
+        if(id===3) {
+          if(!state.fixture) throw new Error('Chạy Case 2 trước.');
+          await loginAdmin();
+          const nextTemp='LocalSmoke!Reset456';
+          const reset=await request(`/api/users/${state.fixture.id}/reset-password`,{method:'PATCH',token:state.adminToken,body:{temporaryPassword:nextTemp}});
+          if(reset.status!==200) throw new Error(`Admin reset=${reset.status}: ${message(reset.data)}`);
+          const oldRefresh=await request('/api/auth/refresh-token',{method:'POST',body:{refreshToken:state.fixture.refreshToken},auth:true});
+          const signedIn=await login(state.fixture.email,nextTemp);
+          if(oldRefresh.status!==401 || signedIn.status!==200 || signedIn.data?.mustChangePassword!==true) throw new Error(`old refresh=${oldRefresh.status}; new login=${signedIn.status}; mustChange=${signedIn.data?.mustChangePassword}`);
+          state.fixture={...state.fixture,password:nextTemp,accessToken:signedIn.data.accessToken,refreshToken:signedIn.data.refreshToken,mustChangePassword:true};
+          details=`PASS · admin reset=200 · refresh cũ=401 · login mật khẩu tạm mới=200 · mustChangePassword=true`;
+        }
+        if(id===4) {
+          if(!state.fixture?.refreshToken) throw new Error('Chạy Case 2 và Case 3 trước để có refresh token mới.');
+          const oldRefresh=state.fixture.refreshToken;
+          const changedPassword='LocalSmoke!Changed789';
+          const change=await request('/api/auth/change-password',{method:'POST',token:state.fixture.accessToken,body:{currentPassword:state.fixture.password,newPassword:changedPassword}});
+          if(change.status!==200) throw new Error(`Đổi mật khẩu=${change.status}: ${message(change.data)}`);
+          const refresh=await request('/api/auth/refresh-token',{method:'POST',body:{refreshToken:oldRefresh},auth:true});
+          const relogin=await login(state.fixture.email,changedPassword);
+          if(refresh.status!==401 || relogin.status!==200 || relogin.data?.mustChangePassword!==false) throw new Error(`refresh cũ=${refresh.status}; login mới=${relogin.status}; mustChange=${relogin.data?.mustChangePassword}`);
+          state.fixture={...state.fixture,password:changedPassword,accessToken:relogin.data.accessToken,refreshToken:relogin.data.refreshToken,mustChangePassword:false};
+          details=`PASS · change-password=200 · refresh cũ=401 · login mật khẩu mới=200 · mustChangePassword=false`;
+        }
+        if(id===5) {
+          const token=$('googleToken').value.trim();
+          if(!token) throw new Error('Dán Google ID token hợp lệ của email chưa được provision.');
+          let payload; try { payload=JSON.parse(decodeURIComponent(escape(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))))); } catch { throw new Error('ID token không đọc được payload; kiểm tra lại token.'); }
+          const email=payload.email;
+          if(!email) throw new Error('ID token không có email.');
+          await loginAdmin();
+          if(await findUser(state.adminToken,email)) throw new Error(`Email ${email} đã có trong database; hãy dùng Google account chưa provision.`);
+          const result=await request('/api/auth/google',{method:'POST',body:{idToken:token},auth:true});
+          const after=await findUser(state.adminToken,email);
+          if(result.status!==403 || after) throw new Error(`Google login=${result.status}; email được tạo=${Boolean(after)}. Cần 403 và không tạo user.`);
+          details=`PASS · email=${email} · Google login=403 · database không tạo user`;
+        }
+        if(id===6) {
+          await waitCleanWindow(state.lastApiCall);
+          const statuses=[];
+          for(let i=0;i<12;i++) {
+            const result=await login('rate-limit-invalid@local.test','WrongPassword!123');
+            statuses.push(result.status);
+          }
+          const limited=statuses.filter(status=>status===429).length;
+          const authFailures=statuses.filter(status=>status===401).length;
+          if(!limited || !authFailures) throw new Error(`Không thấy cả 401 và 429: ${statuses.join(', ')}. Đảm bảo không có client khác gọi API.`);
+          details=`PASS · 401=${authFailures} · 429=${limited} · status: ${statuses.join(', ')}`;
+        }
+        if(id===7) {
+          let session=state.fixture?.accessToken?{accessToken:state.fixture.accessToken}:null;
+          if(!session) {
+            const result=await login($('normalEmail').value.trim(),$('normalPassword').value);
+            if(result.status!==200) throw new Error(`Login để test global limiter thất bại (${result.status}).`);
+            session=result.data;
+          }
+          await waitCleanWindow(state.lastApiCall);
+          const statuses=[]; let next=0; const concurrency=12; const total=320;
+          await Promise.all(Array.from({length:concurrency},async()=>{
+            while(true) {
+              const index=next++; if(index>=total) return;
+              try { const result=await request('/api/auth/me',{token:session.accessToken}); statuses[index]=result.status; }
+              catch { statuses[index]=0; }
+              if(index%40===0) paint(7,'running',`Đã gửi ${index+1}/${total} request chỉ đọc…`);
+            }
+          }));
+          const limited=statuses.filter(status=>status===429).length;
+          const succeeded=statuses.filter(status=>status===200).length;
+          const unexpected=statuses.filter(status=>status!==200&&status!==429).length;
+          if(!limited || !succeeded || unexpected) throw new Error(`200=${succeeded}; 429=${limited}; lỗi khác=${unexpected}. Có thể quota đã bị dùng bởi process khác.`);
+          details=`PASS · request=${total} · 200=${succeeded} · 429=${limited} · lỗi khác=0`;
+        }
+        paint(id,'pass',details);
+      } catch(error) {
+        paint(id,'fail',`FAIL · ${error.message||error}`);
+        if(error instanceof TypeError) setGuard(`Không kết nối được API. Hãy chạy backend tại http://localhost:5253 và cho phép CORS localhost.`,'bad');
+      } finally { refreshButtons(); }
+    }
+    $('connect').addEventListener('click',async()=>{
+      $('connect').disabled=true;
+      try { state.connected=false; await assertDevelopment(); }
+      catch(error) { state.connected=false; refreshButtons(); setGuard(error.message,'bad'); }
+      finally { $('connect').disabled=false; }
+    });
+    cards.forEach(card=>card.querySelector('button').addEventListener('click',()=>runCase(Number(card.dataset.case))));
+  </script>
+</body>
+</html>

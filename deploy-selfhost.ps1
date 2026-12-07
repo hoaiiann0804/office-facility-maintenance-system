@@ -44,12 +44,13 @@ if (-not (Test-Path $EnvFile)) {
     throw "Missing .env.selfhost. Copy .env.selfhost.example and fill in the host-specific secrets first."
 }
 
-# Chỉ deploy từ checkout main sạch để script/Compose trên host khớp với cấu hình đã review.
+# Chỉ deploy từ main đã đồng bộ với origin/main. Các file chưa commit không được đưa vào
+# image self-host: script vẫn pull đúng API/web image theo SHA đã publish trên GHCR.
 $branch = (git -C $RepoRoot rev-parse --abbrev-ref HEAD).Trim()
 if ($branch -ne "main") { throw "Deploy must run from main (current branch: $branch)." }
 $dirty = git -C $RepoRoot status --porcelain
 if (-not [string]::IsNullOrWhiteSpace($dirty)) {
-    throw "The repository has uncommitted changes. Commit or stash them before deployment."
+    Write-Warning "Working tree has uncommitted changes. They will not be included in the immutable GHCR images selected by -Tag. The deploy script and Compose configuration are read from this checkout."
 }
 
 Write-Host "[Deploy] Fetching main to verify the selected release..." -ForegroundColor Cyan

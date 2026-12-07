@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace InternalMaintenance.Identity.Infrastructure.Features.Auth.RefreshTokenSlice;
 
@@ -30,6 +31,7 @@ public static class RefreshTokenEndpoint
                 : Results.Json(new { message = result.Message }, statusCode: result.StatusCode);
         })
         .AllowAnonymous()
+        .RequireRateLimiting("auth")
         .WithName("RefreshToken")
         .Produces<RefreshTokenResponse>(StatusCodes.Status200OK);
     }

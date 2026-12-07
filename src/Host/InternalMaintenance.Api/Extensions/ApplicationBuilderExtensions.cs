@@ -1,4 +1,5 @@
 using InternalMaintenance.Api.Data;
+using InternalMaintenance.Api.Middleware;
 using InternalMaintenance.Api.Modules.Dashboard;
 using InternalMaintenance.Assets.Infrastructure.DependencyInjection;
 using InternalMaintenance.Identity.Infrastructure.DependencyInjection;
@@ -81,6 +82,7 @@ public static class ApplicationBuilderExtensions
         app.UseForwardedHeaders();
         app.UseCors(ServiceCollectionExtensions.FrontendCorsPolicyName);
         app.UseAuthentication();
+        app.UseMiddleware<MustChangePasswordMiddleware>();
         app.UseRateLimiter();
         app.UseAuthorization();
 
@@ -92,7 +94,7 @@ public static class ApplicationBuilderExtensions
         app.MapOrganizationEndpoints();
         app.MapEquipmentEndpoints();
         app.MapIdentityEndpoints();
-        app.MapTicketAttachmentEndpoints(); 
+        app.MapTicketAttachmentEndpoints();
         app.MapReportingEndpoints();
         app.MapMaintenanceEndpoints();
         app.MapDashboardEndpoints();

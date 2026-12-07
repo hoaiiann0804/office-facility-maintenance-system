@@ -78,7 +78,7 @@ public class AuthService : IAuthService
         IOrganizationDirectory organizationDirectory)
         : this(
             new LoginHandler(context, new AuthTokenIssuer(context, jwtTokenService, organizationDirectory)),
-            new GoogleLoginHandler(context, configuration, organizationDirectory, new AuthTokenIssuer(context, jwtTokenService, organizationDirectory)),
+            new GoogleLoginHandler(context, configuration, new AuthTokenIssuer(context, jwtTokenService, organizationDirectory)),
             new SwitchRoleHandler(context, organizationDirectory, new AuthTokenIssuer(context, jwtTokenService, organizationDirectory)),
             new GetCurrentUserHandler(context, new AuthTokenIssuer(context, jwtTokenService, organizationDirectory)),
             new ChangePasswordHandler(context),
