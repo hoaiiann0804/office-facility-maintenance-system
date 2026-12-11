@@ -340,11 +340,11 @@ public class NamespaceArchitectureTests
     }
 
     [Fact]
-    public void Identity_controllers_use_module_services_instead_of_database_adapters()
+    public void Legacy_users_controller_uses_module_services_instead_of_database_adapters()
     {
         // Auth/Users lĂ  ranh giá»›i HTTP. Náº¿u controller nháº­n AppDbContext hoáº·c implementation EF,
         // thay Ä‘á»•i schema vĂ  cĂ¡ch lÆ°u Identity sáº½ lan tháº³ng lĂªn API thay vĂ¬ Ä‘i qua service cá»§a module.
-        var assembly = typeof(InternalMaintenance.Api.Modules.Auth.AuthController).Assembly;
+        var assembly = typeof(InternalMaintenance.Api.Modules.Users.UsersController).Assembly;
         var forbiddenDependencies = new[]
         {
             "InternalMaintenance.Api.Data",
@@ -352,7 +352,7 @@ public class NamespaceArchitectureTests
             "Microsoft.EntityFrameworkCore"
         };
 
-        foreach (var controllerName in new[] { "AuthController", "UsersController" })
+        foreach (var controllerName in new[] { "UsersController" })
         {
             var result = Types.InAssembly(assembly)
                 .That().HaveName(controllerName)

@@ -37,7 +37,7 @@ public class EquipmentOccupancyModelTests
         using var db = new AppDbContext(options);
 
         // Migration history vẫn nằm trong API host; DbContext chỉ chuyển sang Persistence.
-        var migrationAssembly = typeof(InternalMaintenance.Api.Modules.Auth.AuthController).Assembly;
+        var migrationAssembly = typeof(InternalMaintenance.Api.Modules.Users.UsersController).Assembly;
         var snapshotType = migrationAssembly
             .GetType("InternalMaintenance.Api.Migrations.AppDbContextModelSnapshot", throwOnError: true)!;
         var snapshot = (ModelSnapshot)Activator.CreateInstance(snapshotType, nonPublic: true)!;
