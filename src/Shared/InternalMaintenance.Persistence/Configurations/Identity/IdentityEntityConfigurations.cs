@@ -13,8 +13,13 @@ public sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
 
 public sealed class UserConfiguration : IEntityTypeConfiguration<User>
 {
-    public void Configure(EntityTypeBuilder<User> builder) =>
-        builder.HasIndex(user => user.Email).IsUnique();
+    public void Configure(EntityTypeBuilder<User> builder)
+    {
+        builder.Property(user => user.Email).HasMaxLength(450).IsRequired();
+        builder.Property(user => user.NormalizedEmail)
+            .HasComputedColumnSql("LOWER([Email])", stored: true);
+        builder.HasIndex(user => user.NormalizedEmail).IsUnique();
+    }
 }
 
 public sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<RefreshToken>
@@ -23,6 +28,8 @@ public sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refresh
     {
         builder.HasIndex(token => token.UserId);
         builder.HasIndex(token => token.Token).IsUnique();
-        builder.Property(token => token.Token).HasMaxLength(500);
+        builder.Property(token => token.Token).HasMaxLength(64).IsRequired();
+        builder.Property(token => token.SessionId).IsRequired();
+        builder.HasIndex(token => token.SessionId);
     }
 }

@@ -92,15 +92,20 @@ namespace InternalMaintenance.Api.Migrations
                     b.Property<DateTime?>("RevokedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Token")
                         .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<int>("UserId")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SessionId");
 
                     b.HasIndex("Token")
                         .IsUnique();
@@ -146,6 +151,7 @@ namespace InternalMaintenance.Api.Migrations
 
                     b.Property<string>("Email")
                         .IsRequired()
+                        .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("FullName")
@@ -161,6 +167,12 @@ namespace InternalMaintenance.Api.Migrations
                     b.Property<bool>("MustChangePassword")
                         .HasColumnType("bit");
 
+                    b.Property<string>("NormalizedEmail")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("nvarchar(450)")
+                        .HasComputedColumnSql("LOWER([Email])", true);
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -175,7 +187,7 @@ namespace InternalMaintenance.Api.Migrations
 
                     b.HasIndex("DepartmentId");
 
-                    b.HasIndex("Email")
+                    b.HasIndex("NormalizedEmail")
                         .IsUnique();
 
                     b.HasIndex("RoleId");
@@ -227,7 +239,8 @@ namespace InternalMaintenance.Api.Migrations
 
                     b.Property<string>("Priority")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<string>("ResolutionNote")
                         .HasColumnType("nvarchar(max)");
@@ -235,16 +248,24 @@ namespace InternalMaintenance.Api.Migrations
                     b.Property<DateTime?>("ResolvedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<DateTime?>("SlaPausedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<string>("SlaStatus")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
 
                     b.Property<int?>("SupportTechnicianId")
                         .HasColumnType("int");
@@ -276,7 +297,18 @@ namespace InternalMaintenance.Api.Migrations
                     b.HasIndex("TicketCode")
                         .IsUnique();
 
-                    b.ToTable("MaintenanceTickets");
+                    b.HasIndex("DueAt", "Status")
+                        .HasDatabaseName("IX_MaintenanceTickets_SlaDueAt_Status")
+                        .HasFilter("[DueAt] IS NOT NULL AND [Status] IN ('Pending', 'Assigned', 'InProgress')");
+
+                    b.ToTable("MaintenanceTickets", t =>
+                        {
+                            t.HasCheckConstraint("CK_MaintenanceTickets_Priority", "[Priority] IN ('Low', 'Medium', 'High', 'Critical')");
+
+                            t.HasCheckConstraint("CK_MaintenanceTickets_SlaPausedMinutes", "[TotalSlaPausedMinutes] >= 0");
+
+                            t.HasCheckConstraint("CK_MaintenanceTickets_Status", "[Status] IN ('Pending', 'Assigned', 'InProgress', 'Resolved', 'Closed', 'Cancelled', 'WaitingForVendor')");
+                        });
                 });
 
             modelBuilder.Entity("InternalMaintenance.Maintenance.Domain.TicketComment", b =>
@@ -395,7 +427,12 @@ namespace InternalMaintenance.Api.Migrations
                     b.HasIndex("VendorId")
                         .HasDatabaseName("IX_TicketVendorLogs_VendorId");
 
-                    b.ToTable("TicketVendorLogs");
+                    b.ToTable("TicketVendorLogs", t =>
+                        {
+                            t.HasCheckConstraint("CK_TicketVendorLogs_PausedMinutes", "[PausedMinutes] >= 0");
+
+                            t.HasCheckConstraint("CK_TicketVendorLogs_RepairCost", "[RepairCost] IS NULL OR [RepairCost] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("InternalMaintenance.Organization.Domain.Department", b =>
