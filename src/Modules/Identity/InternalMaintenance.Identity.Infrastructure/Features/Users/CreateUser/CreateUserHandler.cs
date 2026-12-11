@@ -37,9 +37,9 @@ public sealed class CreateUserHandler(
         CancellationToken cancellationToken = default)
     {
         var fullName = request.FullName.Trim();
-        var email = request.Email.Trim().ToLower();
+        var email = request.Email.Trim().ToLowerInvariant();
 
-        if (await db.Users.AnyAsync(user => user.Email.ToLower() == email, cancellationToken))
+        if (await db.Users.AnyAsync(user => user.NormalizedEmail == email, cancellationToken))
             return ServiceResult<UserResponse>.Fail(StatusCodes.Status400BadRequest, "User created exists ");
 
         if (!await db.Roles.AnyAsync(role => role.Id == request.RoleId, cancellationToken))

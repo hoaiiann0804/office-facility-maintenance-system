@@ -35,7 +35,8 @@ public sealed class AuthTokenIssuer(
         var refreshTokenEntity = new RefreshToken
         {
             UserId = user.Id,
-            Token = refreshToken,
+            Token = JwtTokenService.HashRefreshToken(refreshToken),
+            SessionId = Guid.NewGuid(),
             CreatedAt = DateTime.UtcNow,
             ExpiresAt = DateTime.UtcNow.AddDays(jwtTokenService.GetRefreshTokenLifeTime())
         };
