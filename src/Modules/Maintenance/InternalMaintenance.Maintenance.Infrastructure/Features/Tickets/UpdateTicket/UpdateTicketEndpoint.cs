@@ -54,6 +54,7 @@ public static class UpdateTicketEndpoint
             {
                 TicketUpdateError.NotFound => Results.NotFound(new { message = outcome.Message }),
                 TicketUpdateError.Forbidden => Results.Forbid(),
+                TicketUpdateError.Conflict => Results.Conflict(new { message = outcome.Message }),
                 _ => Results.BadRequest(new { message = outcome.Message })
             };
         })

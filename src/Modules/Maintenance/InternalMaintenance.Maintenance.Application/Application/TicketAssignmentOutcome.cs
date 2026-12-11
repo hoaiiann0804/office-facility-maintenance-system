@@ -7,6 +7,7 @@ public enum TicketAssignmentError
     None,
     NotFound,
     Forbidden,
+    Conflict,
     InvalidRequest
 }
 

@@ -99,6 +99,7 @@ public static class ChangeTicketStatusEndpoint
             {
                 TicketStatusChangeError.NotFound => Results.NotFound(new { message = outcome.Message }),
                 TicketStatusChangeError.Forbidden => Results.Forbid(),
+                TicketStatusChangeError.Conflict => Results.Conflict(new { message = outcome.Message }),
                 _ => Results.BadRequest(new { message = outcome.Message })
             };
         })

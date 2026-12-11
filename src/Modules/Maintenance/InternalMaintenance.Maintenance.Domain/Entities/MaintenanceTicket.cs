@@ -5,6 +5,8 @@ namespace InternalMaintenance.Maintenance.Domain;
 public class MaintenanceTicket
 {
     public int Id { get; set; }
+    // SQL Server rowversion để tránh cập nhật ticket dựa trên snapshot đã cũ.
+    public byte[] RowVersion { get; private set; } = Array.Empty<byte>();
     public string TicketCode { get; set; } = string.Empty;
     public string Title { get; private set; } = string.Empty;
     public string Description { get; private set; } = string.Empty;

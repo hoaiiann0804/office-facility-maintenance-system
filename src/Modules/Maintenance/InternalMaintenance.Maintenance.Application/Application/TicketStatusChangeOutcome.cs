@@ -7,6 +7,7 @@ public enum TicketStatusChangeError
     None,
     NotFound,
     Forbidden,
+    Conflict,
     InvalidRequest
 }
 

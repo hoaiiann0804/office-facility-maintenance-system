@@ -25,7 +25,11 @@ public sealed class EfTicketAssignmentStore(
 
     public void AddStatusHistory(TicketStatusHistory history) => db.TicketStatusHistories.Add(history);
 
-    public Task SaveChangesAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
+    public async Task SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        try { await db.SaveChangesAsync(cancellationToken); }
+        catch (DbUpdateConcurrencyException) { throw new TicketUpdateConflictException(); }
+    }
 
     public Task<MaintenanceTicketResponse?> GetResponseAsync(int ticketId, CancellationToken cancellationToken) =>
         TicketMappingExtensions.LoadResponseByIdAsync(

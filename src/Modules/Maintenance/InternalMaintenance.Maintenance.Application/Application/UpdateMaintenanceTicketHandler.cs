@@ -69,7 +69,15 @@ public sealed class UpdateMaintenanceTicketHandler(
 
         ticket.UpdateDetails(command.Title, command.Description);
 
-        await store.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await store.SaveChangesAsync(cancellationToken);
+        }
+        catch (TicketUpdateConflictException)
+        {
+            return Fail(TicketUpdateError.Conflict,
+                "Ticket đã được người khác cập nhật. Tải lại dữ liệu rồi thử lại.");
+        }
         var response = await store.GetResponseAsync(ticket.Id, cancellationToken)
             ?? throw new InvalidOperationException($"Ticket {ticket.Id} was updated but its response could not be loaded.");
 
