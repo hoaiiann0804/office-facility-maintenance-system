@@ -22,7 +22,17 @@ public sealed class EfTicketUpdateStore(
     public Task<MaintenanceTicket?> GetForUpdateAsync(int ticketId, CancellationToken cancellationToken) =>
         db.MaintenanceTickets.FirstOrDefaultAsync(ticket => ticket.Id == ticketId, cancellationToken);
 
-    public Task SaveChangesAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
+    public async Task SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new TicketUpdateConflictException();
+        }
+    }
 
     public Task<MaintenanceTicketResponse?> GetResponseAsync(
         int ticketId,

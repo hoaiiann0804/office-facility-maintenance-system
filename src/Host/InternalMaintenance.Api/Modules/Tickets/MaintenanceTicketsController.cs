@@ -118,6 +118,7 @@ public class MaintenanceTicketsController : ControllerBase
         {
             TicketUpdateError.NotFound => NotFound(new { message = outcome.Message }),
             TicketUpdateError.Forbidden => Forbid(),
+            TicketUpdateError.Conflict => Conflict(new { message = outcome.Message }),
             _ => BadRequest(new { message = outcome.Message })
         };
     }
@@ -146,6 +147,7 @@ public class MaintenanceTicketsController : ControllerBase
         {
             TicketAssignmentError.NotFound => NotFound(new { message = outcome.Message }),
             TicketAssignmentError.Forbidden => Forbid(),
+            TicketAssignmentError.Conflict => Conflict(new { message = outcome.Message }),
             _ => BadRequest(new { message = outcome.Message })
         };
     }
@@ -177,6 +179,7 @@ public class MaintenanceTicketsController : ControllerBase
         {
             TicketStatusChangeError.NotFound => NotFound(new { message = outcome.Message }),
             TicketStatusChangeError.Forbidden => Forbid(),
+            TicketStatusChangeError.Conflict => Conflict(new { message = outcome.Message }),
             _ => BadRequest(new { message = outcome.Message })
         };
     }

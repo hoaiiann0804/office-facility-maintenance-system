@@ -62,6 +62,7 @@ public static class AssignTicketEndpoint
             {
                 TicketAssignmentError.NotFound => Results.NotFound(new { message = outcome.Message }),
                 TicketAssignmentError.Forbidden => Results.Forbid(),
+                TicketAssignmentError.Conflict => Results.Conflict(new { message = outcome.Message }),
                 _ => Results.BadRequest(new { message = outcome.Message })
             };
         })

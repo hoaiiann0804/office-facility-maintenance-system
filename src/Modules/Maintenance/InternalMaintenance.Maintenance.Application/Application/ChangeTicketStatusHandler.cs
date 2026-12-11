@@ -175,7 +175,12 @@ public sealed class ChangeTicketStatusHandler(
 
         // Chỉ commit một lần để ticket, equipment, vendor log và history cùng thành công
         // hoặc cùng rollback; store và gateway đang dùng chung scoped AppDbContext.
-        await store.SaveChangesAsync(cancellationToken);
+        try { await store.SaveChangesAsync(cancellationToken); }
+        catch (TicketUpdateConflictException)
+        {
+            return TicketStatusChangeOutcome.Fail(TicketStatusChangeError.Conflict,
+                "Ticket đã được người khác cập nhật. Tải lại dữ liệu rồi thử lại.");
+        }
 
         var response = await store.GetResponseAsync(ticket.Id, cancellationToken);
         return response is null

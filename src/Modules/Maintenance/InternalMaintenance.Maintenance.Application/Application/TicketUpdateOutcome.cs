@@ -7,8 +7,11 @@ public enum TicketUpdateError
     None,
     NotFound,
     Forbidden,
+    Conflict,
     InvalidRequest
 }
+
+public sealed class TicketUpdateConflictException : Exception { }
 
 public sealed record TicketUpdateOutcome(
     MaintenanceTicketResponse? Response,

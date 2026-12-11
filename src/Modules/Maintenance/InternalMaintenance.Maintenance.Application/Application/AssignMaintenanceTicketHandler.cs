@@ -95,7 +95,11 @@ public sealed class AssignMaintenanceTicketHandler(
         // Ranh giới transaction của use case này là Ticket + StatusHistory: cả hai đều được track
         // bởi Maintenance store và được ghi bằng cùng một SaveChanges. Equipment/Identity chỉ cung
         // cấp dữ liệu đọc để kiểm tra quyền; use case không sửa dữ liệu của hai module đó.
-        await store.SaveChangesAsync(cancellationToken);
+        try { await store.SaveChangesAsync(cancellationToken); }
+        catch (TicketUpdateConflictException)
+        {
+            return Fail(TicketAssignmentError.Conflict, "Ticket đã được người khác cập nhật. Tải lại dữ liệu rồi thử lại.");
+        }
         var response = await store.GetResponseAsync(ticket.Id, cancellationToken);
         if (response is null)
             throw new InvalidOperationException($"Ticket {ticket.Id} was assigned but its response could not be loaded.");
