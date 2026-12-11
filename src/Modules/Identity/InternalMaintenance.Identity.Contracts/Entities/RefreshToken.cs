@@ -9,6 +9,8 @@ public class RefreshToken
 {
     public int Id { get; set; }
     public int UserId { get; set; }
+    // Phiên đăng nhập riêng cho từng thiết bị; reuse chỉ thu hồi đúng phiên này.
+    public Guid SessionId { get; set; }
     public string Token { get; set; } = string.Empty;
     public DateTime ExpiresAt { get; set; }
     public DateTime CreatedAt { get; set; }

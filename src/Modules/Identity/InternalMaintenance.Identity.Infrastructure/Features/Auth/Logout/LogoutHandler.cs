@@ -28,7 +28,7 @@ public sealed class LogoutHandler(AppDbContext db)
         CancellationToken cancellationToken = default)
     {
         var storedRefreshToken = await db.RefreshTokens
-            .FirstOrDefaultAsync(rt => rt.Token == request.RefreshToken, cancellationToken);
+            .FirstOrDefaultAsync(rt => rt.Token == JwtTokenService.HashRefreshToken(request.RefreshToken), cancellationToken);
 
         if (storedRefreshToken is null)
         {

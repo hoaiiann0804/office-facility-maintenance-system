@@ -4,6 +4,7 @@ using InternalMaintenance.Identity.Domain;
 using InternalMaintenance.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using System.Data;
 
 namespace InternalMaintenance.Identity.Infrastructure.Features.Auth.RefreshTokenSlice;
 
@@ -32,10 +33,17 @@ public sealed class RefreshTokenHandler(
         RefreshTokenRequest request,
         CancellationToken cancellationToken = default)
     {
+        // Giữ khóa trong transaction để việc dùng token cũ và cấp token mới là một thao tác nguyên tử.
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var tokenHash = JwtTokenService.HashRefreshToken(request.RefreshToken);
+        // Khóa dòng tương ứng trước khi đọc để hai refresh đồng thời không cùng thấy token cũ còn hiệu lực.
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT [Id] FROM [RefreshTokens] WITH (UPDLOCK, HOLDLOCK) WHERE [Token] = {tokenHash}",
+            cancellationToken);
         var storedRefreshToken = await db.RefreshTokens
             .Include(rt => rt.User)
             .ThenInclude(u => u.Role)
-            .FirstOrDefaultAsync(rt => rt.Token == request.RefreshToken, cancellationToken);
+            .FirstOrDefaultAsync(rt => rt.Token == tokenHash, cancellationToken);
 
         if (storedRefreshToken is null)
         {
@@ -46,6 +54,17 @@ public sealed class RefreshTokenHandler(
 
         if (storedRefreshToken.IsRevoked)
         {
+            var familyTokens = await db.RefreshTokens
+                .Where(token => token.SessionId == storedRefreshToken.SessionId && !token.IsRevoked)
+                .ToListAsync(cancellationToken);
+            var revokedAt = DateTime.UtcNow;
+            foreach (var token in familyTokens)
+            {
+                token.IsRevoked = true;
+                token.RevokedAt = revokedAt;
+            }
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return ServiceResult<RefreshTokenResponse>.Fail(
                 StatusCodes.Status401Unauthorized,
                 "Refresh token revoked");
@@ -71,7 +90,8 @@ public sealed class RefreshTokenHandler(
         var refreshTokenEntity = new RefreshToken
         {
             UserId = user.Id,
-            Token = newRefreshToken,
+            Token = JwtTokenService.HashRefreshToken(newRefreshToken),
+            SessionId = storedRefreshToken.SessionId,
             CreatedAt = DateTime.UtcNow,
             ExpiresAt = DateTime.UtcNow.AddDays(jwtTokenService.GetRefreshTokenLifeTime())
         };
@@ -80,6 +100,7 @@ public sealed class RefreshTokenHandler(
         storedRefreshToken.RevokedAt = DateTime.UtcNow;
         db.RefreshTokens.Add(refreshTokenEntity);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return ServiceResult<RefreshTokenResponse>.Success(
             new RefreshTokenResponse

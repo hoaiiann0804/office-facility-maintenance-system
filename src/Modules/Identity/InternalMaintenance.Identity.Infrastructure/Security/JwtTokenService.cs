@@ -148,13 +148,17 @@ public class JwtTokenService
         return Convert.ToBase64String(randomBytes);
     }
 
+    // Chỉ lưu SHA-256 của bearer token; nếu DB bị lộ, digest không thể dùng trực tiếp để refresh.
+    public static string HashRefreshToken(string token) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+
     public int GetAccessTokenLifeTime()
     {
         return int.TryParse(
        _configuration["Jwt:ExpiresInMinutes"],
        out var configuredMinutes)
            ? configuredMinutes
-           : 60;
+           : 15;
     }
 
     public int GetRefreshTokenLifeTime()

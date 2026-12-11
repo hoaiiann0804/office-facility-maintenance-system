@@ -1,6 +1,6 @@
 using System.Text;
 using InternalMaintenance.Persistence;
-using InternalMaintenance.Api.Modules.Auth;
+using InternalMaintenance.Api.Services;
 using InternalMaintenance.Api.Modules.TicketAttachments;
 using InternalMaintenance.TicketAttachments.Infrastructure.DependencyInjection;
 using InternalMaintenance.Assets.Infrastructure.DependencyInjection;
@@ -10,7 +10,6 @@ using InternalMaintenance.Reporting.Infrastructure.DependencyInjection;
 using InternalMaintenance.Organization.Infrastructure.DependencyInjection;
 using InternalMaintenance.Vendors.Infrastructure.DependencyInjection;
 using InternalMaintenance.Api.Modules.Reports;
-using InternalMaintenance.Api.Services;
 using InternalMaintenance.Api.Services.Implementation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
@@ -205,10 +204,8 @@ public static class ServiceCollectionExtensions
         {
             options.SerializerOptions.Converters.Add(new InternalMaintenance.Api.Common.UtcDateTimeJsonConverter());
         });
-        services.AddControllers().AddJsonOptions(options =>
-        {
-            options.JsonSerializerOptions.Converters.Add(new InternalMaintenance.Api.Common.UtcDateTimeJsonConverter());
-        });
+        // Các route HTTP được đăng ký bằng Minimal API; không nạp MVC controller vào ApiExplorer/Swagger.
+        // Controller cũ vẫn được giữ trong source nhưng không được MapControllers() và không phải API đang chạy.
         services.AddEndpointsApiExplorer();
         services.AddSwaggerGen();
         

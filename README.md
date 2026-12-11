@@ -302,7 +302,7 @@ Loaded automatically by `DotNetEnv` on API startup / Được nạp tự động
 | **JWT** | `Jwt__Key` | Signing secret (min 32 chars) / Khóa bí mật ký JWT | `replace-with-a-random-secret-key-...` |
 | | `Jwt__Issuer` | Token issuer / Bên phát hành token | `InternalMaintenanceApi` |
 | | `Jwt__Audience` | Token audience / Bên nhận token | `InternalMaintenanceClient` |
-| | `Jwt__ExpiresInMinutes` | Access token lifetime (mins) / Thời hạn Access Token | `60` |
+| | `Jwt__ExpiresInMinutes` | Access token lifetime (mins) / Thời hạn Access Token | `15` |
 | | `Jwt__RefreshTokenExpiresInDays` | Refresh token lifetime (days) / Thời hạn Refresh Token | `7` |
 | **CORS** | `Cors__AllowedOrigins__0` | Allowed frontend origins (`0`, `1`, ...) / Origin được phép | `http://localhost:5173` |
 | **Email (Resend)** | `Resend__ApiKey` | Resend HTTP API key / API Key dịch vụ Resend | `re_xxxxxxxxxxxxxxxxxxxxxxxxxxxx` |

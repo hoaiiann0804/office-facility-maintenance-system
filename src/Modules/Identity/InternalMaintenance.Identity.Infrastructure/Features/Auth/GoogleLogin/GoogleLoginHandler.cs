@@ -85,11 +85,11 @@ public sealed class GoogleLoginHandler(
                 "Email claim not provided by Google account.");
         }
 
-        var email = payload.Email.Trim().ToLower();
+        var email = payload.Email.Trim().ToLowerInvariant();
 
         var user = await db.Users
             .Include(u => u.Role)
-            .FirstOrDefaultAsync(u => u.Email.ToLower() == email, cancellationToken);
+            .FirstOrDefaultAsync(u => u.NormalizedEmail == email, cancellationToken);
 
         if (user is null)
         {
