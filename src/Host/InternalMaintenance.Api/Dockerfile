@@ -5,6 +5,7 @@ USER root
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
+RUN mkdir -p /var/dpkeys && chown $APP_UID:$APP_UID /var/dpkeys
 USER $APP_UID
 WORKDIR /app
 EXPOSE 8080

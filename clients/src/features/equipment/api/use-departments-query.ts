@@ -14,7 +14,7 @@ export function useDepartmentsQuery(query: DepartmentQuery = {}) {
   const signOut = useAuthStore((state) => state.signOut);
 
   const q = useQuery({
-    queryKey: ["departments", query, session?.accessToken],
+    queryKey: ["departments", query, session?.user.id],
     queryFn: () => getDepartments(query),
     enabled: Boolean(session),
     retry: false,

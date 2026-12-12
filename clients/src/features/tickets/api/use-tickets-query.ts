@@ -14,7 +14,7 @@ export function useTicketsQuery(ticketQuery: TicketQuery = {}) {
   const signOut = useAuthStore((state) => state.signOut);
 
   const query = useQuery({
-    queryKey: ["tickets", ticketQuery, session?.accessToken],
+    queryKey: ["tickets", ticketQuery, session?.user.id],
     queryFn: () => getTickets(ticketQuery), // API `getTickets` cần xử lý `keyword`
     enabled: Boolean(session),
     retry: false, // Nếu API bị lỗi đừng cố gắng gọi lại

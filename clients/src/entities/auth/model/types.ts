@@ -18,19 +18,10 @@ export interface LoginRequest {
 }
 
 export interface LoginResponse {
-  accessToken: string;
-  tokenType: string;
-  expiresInMinutes: number;
-  refreshToken: string;
-  mustChangePassword: boolean;
   user: AuthUser;
-}
-
-export interface RefreshTokenResponse {
-  accessToken: string;
-  refreshToken: string;
-  tokenType: string;
-  expiresInMinutes: number;
+  mustChangePassword: boolean;
+  isDemoSession: boolean;
+  csrfToken: string | null;
 }
 
 export interface ChangePasswordRequest {
@@ -39,9 +30,7 @@ export interface ChangePasswordRequest {
 }
 
 export interface AuthSession {
-  accessToken: string;
-  refreshToken?: string;
   user: AuthUser;
-  /** Cờ giao diện để không gợi ý đổi role cho token demo; server vẫn phải tự kiểm tra claim. */
+  /** Cờ giao diện; server vẫn tự kiểm tra quyền và demo claim. */
   isDemoSession?: boolean;
 }

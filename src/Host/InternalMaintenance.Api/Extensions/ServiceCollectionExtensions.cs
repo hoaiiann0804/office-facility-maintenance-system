@@ -12,6 +12,7 @@ using InternalMaintenance.Vendors.Infrastructure.DependencyInjection;
 using InternalMaintenance.Api.Modules.Reports;
 using InternalMaintenance.Api.Services.Implementation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -52,6 +53,12 @@ public static class ServiceCollectionExtensions
             // Ghi rõ assembly để EF runtime và dotnet ef tiếp tục tìm đúng lịch sử migration hiện có.
             options.UseSqlServer(connectionString, sql =>
                 sql.MigrationsAssembly(typeof(ServiceCollectionExtensions).Assembly.GetName().Name)));
+
+        // DP key ring cần nằm trên storage persistent; nếu mất key, server không thể giải mã refresh token của session.
+        var dataProtectionPath = configuration["DataProtection:KeysPath"];
+        var dataProtection = services.AddDataProtection();
+        if (!string.IsNullOrWhiteSpace(dataProtectionPath))
+            dataProtection.PersistKeysToFileSystem(new DirectoryInfo(dataProtectionPath));
 
         // Health Checks: Giám sát trạng thái API và kết nối SQL Server
         services.AddHealthChecks()
@@ -96,7 +103,8 @@ public static class ServiceCollectionExtensions
                      (uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
                       uri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase))))
                 .AllowAnyHeader()
-                .AllowAnyMethod();
+                .AllowAnyMethod()
+                .AllowCredentials();
             });
         });
 

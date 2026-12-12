@@ -10,10 +10,10 @@ export function useSwitchRoleMutation() {
     mutationFn: (roleName: string) => switchRole(roleName),
     onSuccess: (response) => {
       setSession({
-        accessToken: response.accessToken,
-        refreshToken: response.refreshToken,
         user: response.user,
+        isDemoSession: response.isDemoSession,
       });
+      queryClient.setQueryData(["auth", "me"], response);
       // Invalidate all query caches to refresh data with the new role scope
       queryClient.invalidateQueries();
     },

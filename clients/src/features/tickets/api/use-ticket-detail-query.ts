@@ -14,7 +14,7 @@ export function useTicketDetailQuery(ticketId: number | null) {
   const signOut = useAuthStore((state) => state.signOut);
 
   const query = useQuery<MaintenanceTicketDetail>({
-    queryKey: ["tickets", ticketId, session?.accessToken],
+    queryKey: ["tickets", ticketId, session?.user.id],
     queryFn: () => {
       if (ticketId === null) {
         throw new Error("Ticket id is required");

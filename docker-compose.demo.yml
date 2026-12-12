@@ -41,6 +41,12 @@ services:
       - ${DEMO_ENV_FILE:-.env.demo}
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      DataProtection__KeysPath: /var/dpkeys
+      Bff__SessionCookieName: im-demo-session
+      Bff__CsrfCookieName: XSRF-DEMO-TOKEN
+      Bff__CookiePath: /demo
+    volumes:
+      - imm_demo_dpkeys:/var/dpkeys
     depends_on:
       sqlserver-demo:
         condition: service_healthy
@@ -74,6 +80,7 @@ services:
         VITE_AUTH_STORAGE_KEY: ${VITE_AUTH_STORAGE_KEY:-internal-maintenance.demo.auth}
         VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
         VITE_ENABLE_DEMO_MODE: ${VITE_ENABLE_DEMO_MODE:-true}
+        VITE_CSRF_COOKIE_NAME: XSRF-DEMO-TOKEN
         NGINX_CONFIG: nginx.demo.conf
     container_name: imm-web-demo
     restart: unless-stopped
@@ -99,3 +106,5 @@ services:
 volumes:
   imm_demo_sqlserver_data:
     name: imm_demo_sqlserver_data
+  imm_demo_dpkeys:
+    name: imm_demo_dpkeys

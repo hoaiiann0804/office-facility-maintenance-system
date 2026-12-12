@@ -14,7 +14,7 @@ export function useEquipmentQuery(equipmentQuery: EquipmentQuery = {}) {
   const signOut = useAuthStore((state) => state.signOut);
 
   const query = useQuery({
-    queryKey: ["equipment", equipmentQuery, session?.accessToken],
+    queryKey: ["equipment", equipmentQuery, session?.user.id],
     queryFn: () => getEquipment(equipmentQuery),
     enabled: Boolean(session),
     retry: false,

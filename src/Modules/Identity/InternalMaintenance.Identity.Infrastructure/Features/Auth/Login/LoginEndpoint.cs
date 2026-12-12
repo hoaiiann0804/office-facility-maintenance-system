@@ -1,5 +1,6 @@
 using InternalMaintenance.Identity.Application;
 using InternalMaintenance.Identity.Contracts;
+using InternalMaintenance.Identity.Infrastructure.Features.Auth.Common;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -23,17 +24,20 @@ public static class LoginEndpoint
     {
         return group.MapPost("login", async (
             [FromBody] LoginRequest request,
-            IAuthService authService) =>
+            IAuthService authService,
+            BffSessionService sessions,
+            HttpContext context,
+            CancellationToken cancellationToken) =>
         {
             var result = await authService.LoginAsync(request);
             return result.IsSuccess
-                ? Results.Ok(result.Data)
+                ? Results.Ok(await sessions.StartAsync(context, result.Data!, cancellationToken))
                 : Results.Json(new { message = result.Message }, statusCode: result.StatusCode);
         })
         .AllowAnonymous()
         .RequireRateLimiting("auth")
         .WithName("Login")
-        .Produces<LoginResponse>(StatusCodes.Status200OK);
+        .Produces<BffAuthResponse>(StatusCodes.Status200OK);
     }
 }
 

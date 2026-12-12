@@ -39,6 +39,9 @@ services:
       - ${SELFHOST_ENV_FILE:-.env.selfhost}
     environment:
       ASPNETCORE_ENVIRONMENT: "Production"
+      DataProtection__KeysPath: /var/dpkeys
+    volumes:
+      - imm_selfhost_dpkeys:/var/dpkeys
     # KHONG publish port ra host (Nginx proxy noi bo qua :8080)
     depends_on:
       sqlserver-selfhost:
@@ -92,3 +95,5 @@ services:
 volumes:
   imm_selfhost_sqlserver_data:
     name: imm_selfhost_sqlserver_data
+  imm_selfhost_dpkeys:
+    name: imm_selfhost_dpkeys
