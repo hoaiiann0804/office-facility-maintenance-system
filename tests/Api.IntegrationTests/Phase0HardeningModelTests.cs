@@ -45,6 +45,13 @@ public sealed class Phase0HardeningModelTests
         Assert.Equal(64, refresh.FindProperty("Token")!.GetMaxLength());
         Assert.NotNull(refresh.FindProperty("SessionId"));
 
+        var bffSession = db.Model.FindEntityType(typeof(BffSession))!;
+        Assert.Equal(64, bffSession.FindProperty(nameof(BffSession.SessionKeyHash))!.GetMaxLength());
+        Assert.NotNull(bffSession.FindProperty(nameof(BffSession.ProtectedAccessToken)));
+        Assert.NotNull(bffSession.FindProperty(nameof(BffSession.ProtectedRefreshToken)));
+        Assert.Contains(bffSession.GetIndexes(), index =>
+            index.IsUnique && index.Properties.Single().Name == nameof(BffSession.SessionKeyHash));
+
         var user = db.Model.FindEntityType(typeof(InternalMaintenance.Identity.Domain.User))!;
         Assert.Equal("LOWER([Email])", user.FindProperty("NormalizedEmail")!.GetComputedColumnSql());
 

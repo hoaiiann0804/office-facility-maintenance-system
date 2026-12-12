@@ -1,5 +1,6 @@
 using InternalMaintenance.Identity.Application;
 using InternalMaintenance.Identity.Contracts;
+using InternalMaintenance.Identity.Infrastructure.Features.Auth.Common;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -22,18 +23,19 @@ public static class RefreshTokenEndpoint
     public static RouteHandlerBuilder MapRefreshTokenEndpoint(this IEndpointRouteBuilder group)
     {
         return group.MapPost("refresh-token", async (
-            [FromBody] RefreshTokenRequest request,
-            IAuthService authService) =>
+            BffSessionService sessions,
+            HttpContext context,
+            CancellationToken cancellationToken) =>
         {
-            var result = await authService.RefreshTokenAsync(request);
-            return result.IsSuccess
-                ? Results.Ok(result.Data)
-                : Results.Json(new { message = result.Message }, statusCode: result.StatusCode);
+            var response = await sessions.RefreshCurrentAsync(context, cancellationToken, force: true);
+            return response is not null
+                ? Results.Ok(response)
+                : Results.Unauthorized();
         })
         .AllowAnonymous()
         .RequireRateLimiting("auth")
         .WithName("RefreshToken")
-        .Produces<RefreshTokenResponse>(StatusCodes.Status200OK);
+        .Produces<BffAuthResponse>(StatusCodes.Status200OK);
     }
 }
 

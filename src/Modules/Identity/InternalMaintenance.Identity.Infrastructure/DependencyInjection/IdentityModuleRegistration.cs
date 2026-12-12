@@ -16,6 +16,7 @@ using InternalMaintenance.Identity.Infrastructure.Features.Users.ResetUserPasswo
 using InternalMaintenance.Identity.Infrastructure.Features.Users.SetUserActive;
 using InternalMaintenance.Identity.Infrastructure.Features.Users.UpdateUser;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace InternalMaintenance.Identity.Infrastructure.DependencyInjection;
 
@@ -26,8 +27,11 @@ public static class IdentityModuleRegistration
 {
     public static IServiceCollection AddIdentityModule(this IServiceCollection services)
     {
+        // Key ring cần được cấu hình persistent/shared khi chạy nhiều instance để refresh token đã protect còn giải mã được.
+        services.AddDataProtection();
         services.AddScoped<JwtTokenService>();
         services.AddScoped<AuthTokenIssuer>();
+        services.AddScoped<BffSessionService>();
 
         // 7 Vertical Slice Handlers cho phân hệ Auth
         services.AddScoped<LoginHandler>();

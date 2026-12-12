@@ -27,38 +27,45 @@ function isSameUser(left: AuthUser, right: AuthUser) {
 }
 
 export function useAuthMeQuery() {
+  const hydrated = useAuthStore((state) => state.hydrated);
+  const signedOut = useAuthStore((state) => state.signedOut);
   const session = useAuthStore((state) => state.session);
   const setSession = useAuthStore((state) => state.setSession);
   const signOut = useAuthStore((state) => state.signOut);
 
   const query = useQuery({
-    queryKey: ["auth", "me", session?.accessToken],
+    queryKey: ["auth", "me"],
     queryFn: me,
-    enabled: Boolean(session),
+    // Chỉ khôi phục phiên bằng cookie lúc khởi động; sau logout không để request/cache cũ đăng nhập lại.
+    enabled: hydrated && !signedOut,
     retry: false,
     staleTime: 0,
   });
 
   useEffect(() => {
-    if (!session || !query.data) {
+    if (signedOut || !query.data) {
       return;
     }
 
-    if (!query.data.isActive) {
+    if (!query.data.user.isActive) {
       toast.error("Tài khoản của bạn đã bị vô hiệu hóa. Vui lòng liên hệ Quản trị viên.");
       signOut();
       return;
     }
 
-    if (isSameUser(session.user, query.data)) {
+    if (
+      session &&
+      isSameUser(session.user, query.data.user) &&
+      session.isDemoSession === query.data.isDemoSession
+    ) {
       return;
     }
 
     setSession({
-      ...session,
-      user: query.data,
+      user: query.data.user,
+      isDemoSession: query.data.isDemoSession,
     });
-  }, [query.data, session, setSession, signOut]);
+  }, [query.data, session, setSession, signOut, signedOut]);
 
   useEffect(() => {
     if (!session || !query.error) {
@@ -75,6 +82,6 @@ export function useAuthMeQuery() {
   }, [query.error, session, signOut]);
 
   return {
-    isCheckingAuth: Boolean(session) && query.isPending,
+    isCheckingAuth: hydrated && query.isPending,
   };
 }

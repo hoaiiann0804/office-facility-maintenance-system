@@ -1,5 +1,6 @@
 using InternalMaintenance.Identity.Application;
 using InternalMaintenance.Identity.Contracts;
+using InternalMaintenance.Identity.Infrastructure.Features.Auth.Common;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -21,13 +22,12 @@ public static class LogoutEndpoint
     public static RouteHandlerBuilder MapLogoutEndpoint(this IEndpointRouteBuilder group)
     {
         return group.MapPost("logout", async (
-            [FromBody] LogoutRequest request,
-            IAuthService authService) =>
+            BffSessionService sessions,
+            HttpContext context,
+            CancellationToken cancellationToken) =>
         {
-            var result = await authService.LogoutAsync(request);
-            return result.IsSuccess
-                ? Results.NoContent()
-                : Results.Json(new { message = result.Message }, statusCode: result.StatusCode);
+            await sessions.RevokeCurrentAsync(context, cancellationToken);
+            return Results.NoContent();
         })
         .AllowAnonymous()
         .WithName("Logout")

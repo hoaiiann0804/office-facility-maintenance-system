@@ -1,5 +1,9 @@
 # Isolated demo environment runbook
 
+## BFF Data Protection key storage
+
+The API uses the `imm_selfhost_dpkeys` and `imm_demo_dpkeys` Docker volumes to persist ASP.NET Data Protection keys. Keep these volumes when replacing API containers or resetting demo data: the API needs the keys to decrypt server-side BFF tokens and preserve active sessions. The demo uses separate cookie names and the `/demo` cookie path so it can share the public hostname with self-host without replacing that session.
+
 # Hướng dẫn triển khai môi trường demo cô lập
 
 ## Bản tiếng Việt

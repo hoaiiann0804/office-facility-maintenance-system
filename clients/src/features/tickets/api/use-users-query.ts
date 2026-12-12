@@ -10,7 +10,7 @@ export function useUsersQuery(query: UserQuery = {}) {
   const session = useAuthStore((state) => state.session);
 
   return useQuery({
-    queryKey: ["users", query, session?.accessToken],
+    queryKey: ["users", query, session?.user.id],
     queryFn: async () => {
       try {
         return await getUsers(query);

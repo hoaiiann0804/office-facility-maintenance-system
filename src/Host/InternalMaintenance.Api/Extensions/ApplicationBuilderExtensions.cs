@@ -80,6 +80,7 @@ public static class ApplicationBuilderExtensions
         }
 
         app.UseForwardedHeaders();
+        app.UseMiddleware<BffSessionMiddleware>();
         app.UseCors(ServiceCollectionExtensions.FrontendCorsPolicyName);
         app.UseAuthentication();
         app.UseMiddleware<MustChangePasswordMiddleware>();

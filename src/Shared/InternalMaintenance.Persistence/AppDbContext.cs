@@ -1,5 +1,6 @@
 using InternalMaintenance.Assets.Domain;
 using InternalMaintenance.Identity.Domain;
+using InternalMaintenance.Identity.Contracts;
 using InternalMaintenance.Maintenance.Domain;
 using InternalMaintenance.Organization.Domain;
 using InternalMaintenance.TicketAttachments.Domain;
@@ -26,6 +27,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<TicketAttachment> TicketAttachments => Set<TicketAttachment>();
     public DbSet<TicketAttachmentUploadIntent> TicketAttachmentUploadIntents => Set<TicketAttachmentUploadIntent>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<BffSession> BffSessions => Set<BffSession>();
     public DbSet<Vendor> Vendors => Set<Vendor>();
     public DbSet<TicketVendorLog> TicketVendorLogs => Set<TicketVendorLog>();
     public DbSet<SlaNotificationOutboxMessage> SlaNotificationOutboxMessages => Set<SlaNotificationOutboxMessage>();
@@ -35,5 +37,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         base.OnModelCreating(modelBuilder);
         // Context và các mapping chuyển cùng assembly để EF không bỏ sót cấu hình module khi host tách project.
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+        modelBuilder.Entity<BffSession>(entity =>
+        {
+            entity.HasKey(session => session.Id);
+            entity.Property(session => session.SessionKeyHash).HasMaxLength(64).IsRequired();
+            entity.Property(session => session.CsrfToken).HasMaxLength(128).IsRequired();
+            entity.HasIndex(session => session.SessionKeyHash).IsUnique();
+            entity.Property(session => session.ProtectedAccessToken).IsRequired();
+            entity.Property(session => session.ProtectedRefreshToken);
+            entity.HasIndex(session => new { session.UserId, session.IsRevoked });
+        });
     }
 }

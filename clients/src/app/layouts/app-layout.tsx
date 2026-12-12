@@ -41,11 +41,8 @@ export function AppLayout() {
   }
 
   const handleLogout = async (): Promise<void> => {
-    const refreshToken = session?.refreshToken;
     try {
-      if (refreshToken) {
-        await logout(refreshToken);
-      }
+      await logout();
     } catch (error) {
       console.error("Logout request failed:", error);
     } finally {

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using InternalMaintenance.BuildingBlocks.Security;
 using InternalMaintenance.Identity.Application;
 using InternalMaintenance.Identity.Contracts;
+using InternalMaintenance.Identity.Infrastructure.Features.Auth.Common;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -29,6 +30,9 @@ public static class SwitchRoleEndpoint
             [FromBody] SwitchRoleRequest request,
             ClaimsPrincipal user,
             IAuthService authService,
+            BffSessionService sessions,
+            HttpContext context,
+            CancellationToken cancellationToken,
             IHostEnvironment environment,
             IConfiguration configuration) =>
         {
@@ -57,12 +61,12 @@ public static class SwitchRoleEndpoint
             var currentUserId = user.GetRequiredUserId();
             var result = await authService.SwitchRoleAsync(currentUserId, request);
             return result.IsSuccess
-                ? Results.Ok(result.Data)
+                ? Results.Ok(await sessions.StartAsync(context, result.Data!, cancellationToken))
                 : Results.Json(new { message = result.Message }, statusCode: result.StatusCode);
         })
         .RequireAuthorization()
         .WithName("SwitchRole")
-        .Produces<LoginResponse>(StatusCodes.Status200OK);
+        .Produces<BffAuthResponse>(StatusCodes.Status200OK);
     }
 }
 

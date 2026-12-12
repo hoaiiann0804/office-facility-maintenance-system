@@ -1,20 +1,21 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { RoleName } from "../../../entities/auth/model/types";
 import { loginToDemo } from "../../../shared/api/auth";
 import { useAuthStore } from "../model/auth-store";
 
 export function useDemoLoginMutation() {
   const setSession = useAuthStore((state) => state.setSession);
+  const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: (persona: RoleName) => loginToDemo(persona),
     onSuccess: (response) => {
       setSession({
-        accessToken: response.accessToken,
         user: response.user,
-        // UI chỉ dùng cờ này để ẩn chức năng đổi role; API vẫn là ranh giới bảo mật thật.
-        isDemoSession: true,
+        // UI dùng metadata này để ẩn chức năng demo role switcher; server vẫn tự kiểm tra quyền.
+        isDemoSession: response.isDemoSession,
       });
+      queryClient.setQueryData(["auth", "me"], response);
     },
   });
 }
