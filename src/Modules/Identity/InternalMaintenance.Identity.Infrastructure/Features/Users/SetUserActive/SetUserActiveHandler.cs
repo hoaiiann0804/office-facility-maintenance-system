@@ -1,5 +1,6 @@
 using InternalMaintenance.BuildingBlocks.Results;
 using InternalMaintenance.Identity.Contracts;
+using InternalMaintenance.Identity.Infrastructure.Features.Auth.Common;
 using InternalMaintenance.Identity.Infrastructure.Features.Users.GetUserById;
 using InternalMaintenance.Persistence;
 using Microsoft.AspNetCore.Http;
@@ -52,6 +53,7 @@ public sealed class SetUserActiveHandler(
 
         if (!isActive)
         {
+            var revokedAt = DateTime.UtcNow;
             var activeTokens = await db.RefreshTokens
                 .Where(token => token.UserId == id && !token.IsRevoked)
                 .ToListAsync(cancellationToken);
@@ -59,8 +61,10 @@ public sealed class SetUserActiveHandler(
             foreach (var token in activeTokens)
             {
                 token.IsRevoked = true;
-                token.RevokedAt = DateTime.UtcNow;
+                token.RevokedAt = revokedAt;
             }
+
+            await BffSessionRevocation.RevokeActiveForUserAsync(db, id, revokedAt, cancellationToken);
         }
 
         await db.SaveChangesAsync(cancellationToken);

@@ -1,6 +1,7 @@
 using InternalMaintenance.BuildingBlocks.Results;
 using InternalMaintenance.Identity.Application;
 using InternalMaintenance.Identity.Contracts;
+using InternalMaintenance.Identity.Infrastructure.Features.Auth.Common;
 using InternalMaintenance.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -84,6 +85,8 @@ public sealed class ChangePasswordHandler(AppDbContext db)
             token.IsRevoked = true;
             token.RevokedAt = revokedAt;
         }
+
+        await BffSessionRevocation.RevokeActiveForUserAsync(db, userId, revokedAt, cancellationToken);
 
         await db.SaveChangesAsync(cancellationToken);
 
