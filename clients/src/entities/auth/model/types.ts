@@ -24,6 +24,10 @@ export interface LoginResponse {
   csrfToken: string | null;
 }
 
+export interface ChangePasswordResponse extends LoginResponse {
+  message: string;
+}
+
 export interface ChangePasswordRequest {
   currentPassword: string;
   newPassword: string;

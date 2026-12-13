@@ -2,10 +2,13 @@ using System.Security.Claims;
 using InternalMaintenance.BuildingBlocks.Security;
 using InternalMaintenance.Identity.Application;
 using InternalMaintenance.Identity.Contracts;
+using InternalMaintenance.Identity.Infrastructure.Features.Auth.Common;
+using InternalMaintenance.Persistence;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 
 namespace InternalMaintenance.Identity.Infrastructure.Features.Auth.ChangePassword;
 
@@ -26,16 +29,33 @@ public static class ChangePasswordEndpoint
         return group.MapPost("change-password", async (
             [FromBody] ChangePasswordRequest request,
             ClaimsPrincipal user,
-            IAuthService authService) =>
+            IAuthService authService,
+            AuthTokenIssuer tokenIssuer,
+            AppDbContext db,
+            BffSessionService sessions,
+            HttpContext context,
+            CancellationToken cancellationToken) =>
         {
             var currentUserId = user.GetRequiredUserId();
             var result = await authService.ChangePasswordAsync(currentUserId, request);
             if (!result.IsSuccess)
                 return Results.Json(new { message = result.Message }, statusCode: result.StatusCode);
 
-            return Results.Ok(new
+            // Password changes revoke all old sessions and refresh tokens. Issue a fresh session
+            // for this browser with the updated mustChangePassword=false claim; other devices stay signed out.
+            var changedUser = await db.Users
+                .Include(candidate => candidate.Role)
+                .SingleAsync(candidate => candidate.Id == currentUserId, cancellationToken);
+            var loginResponse = await tokenIssuer.IssueLoginResponseAsync(changedUser, cancellationToken);
+            var sessionResponse = await sessions.StartAsync(context, loginResponse, cancellationToken);
+
+            return Results.Ok(new ChangePasswordResponse
             {
-                message = "Password changed successfully. PLease login again. "
+                Message = "Password changed successfully.",
+                User = sessionResponse.User,
+                MustChangePassword = sessionResponse.MustChangePassword,
+                IsDemoSession = sessionResponse.IsDemoSession,
+                CsrfToken = sessionResponse.CsrfToken
             });
         })
         .RequireAuthorization()

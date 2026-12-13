@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { changePassword } from "../../../shared/api/auth";
-import { logout } from "../../../shared/api/auth";
 import type { ChangePasswordRequest } from "../../../entities/auth/model/types";
 import { useAuthStore } from "../model/auth-store";
 
@@ -15,15 +14,13 @@ export function useChangePasswordMutation() {
 
   return useMutation({
     mutationFn: (payload: ChangePasswordRequest) => changePassword(payload),
-    onSuccess: async () => {
-      // Backend thu hồi toàn bộ refresh token và access token hiện tại vẫn mang claim cũ;
-      // đăng xuất tại client buộc đăng nhập lại bằng mật khẩu mới để nhận phiên có claim đúng.
-      try {
-        await logout();
-      } finally {
-        useAuthStore.getState().signOut();
-      }
-      void queryClient.clear();
+    onSuccess: (response) => {
+      // The API rotates this browser into a fresh session and revokes the user's other sessions.
+      queryClient.setQueryData(["auth", "me"], response);
+      useAuthStore.getState().setSession({
+        user: response.user,
+        isDemoSession: response.isDemoSession,
+      });
     },
     onError: (error) => {
       if (isAuthError(error)) signOut();

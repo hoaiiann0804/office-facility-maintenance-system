@@ -82,6 +82,8 @@ export function useAuthMeQuery() {
   }, [query.error, session, signOut]);
 
   return {
-    isCheckingAuth: hydrated && query.isPending,
+    // A disabled auth query can remain in TanStack Query's pending state after sign-out
+    // or cache clearing. Only block app bootstrap while an enabled session check is running.
+    isCheckingAuth: hydrated && !signedOut && query.isPending,
   };
 }
