@@ -10,8 +10,6 @@ namespace InternalMaintenance.Identity.Infrastructure;
 /// </summary>
 public static class IdentitySeedData
 {
-    private const string DevTemporaryPassword = "Temp@123456";
-
     public static async Task SeedRolesAsync(AppDbContext context)
     {
         await EnsureRoleAsync(context, "Admin");
@@ -49,12 +47,57 @@ public static class IdentitySeedData
         }
         else
         {
-            await EnsureUserAsync(context, "System Admin", "admin@test.com", DevTemporaryPassword, adminRole.Id, null);
-            await EnsureUserAsync(context, "Manager Test", "manager@test.com", DevTemporaryPassword, managerRole.Id, itDepartment?.Id);
-            await EnsureUserAsync(context, "Staff Test", "staff@test.com", DevTemporaryPassword, staffRole.Id, accountingDepartment?.Id);
-            await EnsureUserAsync(context, "Technician Test", "technician@test.com", DevTemporaryPassword, technicianRole.Id, itDepartment?.Id);
+            var devTemporaryPassword = Environment.GetEnvironmentVariable("DevSeed__TemporaryPassword");
+            if (!string.IsNullOrWhiteSpace(devTemporaryPassword))
+            {
+                await EnsureUserAsync(context, "System Admin", "admin@test.com", devTemporaryPassword, adminRole.Id, null);
+                await EnsureUserAsync(context, "Manager Test", "manager@test.com", devTemporaryPassword, managerRole.Id, itDepartment?.Id);
+                await EnsureUserAsync(context, "Staff Test", "staff@test.com", devTemporaryPassword, staffRole.Id, accountingDepartment?.Id);
+                await EnsureUserAsync(context, "Technician Test", "technician@test.com", devTemporaryPassword, technicianRole.Id, itDepartment?.Id);
+            }
         }
 
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>Creates the explicitly configured first production administrator without storing credentials in source.</summary>
+    public static async Task SeedProductionAdminAsync(
+        AppDbContext context,
+        string? fullName,
+        string? email,
+        string? temporaryPassword)
+    {
+        if (string.IsNullOrWhiteSpace(fullName) &&
+            string.IsNullOrWhiteSpace(email) &&
+            string.IsNullOrWhiteSpace(temporaryPassword))
+            return;
+
+        if (string.IsNullOrWhiteSpace(fullName) ||
+            string.IsNullOrWhiteSpace(email) ||
+            string.IsNullOrWhiteSpace(temporaryPassword))
+            throw new InvalidOperationException(
+                "Production bootstrap admin requires all three settings: AdminBootstrap:FullName, Email, and TemporaryPassword.");
+
+        if (temporaryPassword.Length < 8)
+            throw new InvalidOperationException("Production bootstrap admin temporary password must be at least 8 characters.");
+
+        var normalizedEmail = email.Trim().ToLowerInvariant();
+        var existingUser = await context.Users
+            .FirstOrDefaultAsync(user => user.NormalizedEmail == normalizedEmail);
+        if (existingUser is not null)
+            return;
+
+        var adminRole = await context.Roles.FirstAsync(role => role.Name == "Admin");
+        context.Users.Add(new User
+        {
+            FullName = fullName.Trim(),
+            Email = email.Trim(),
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(temporaryPassword),
+            RoleId = adminRole.Id,
+            IsActive = true,
+            MustChangePassword = true,
+            CreatedAt = DateTime.UtcNow
+        });
         await context.SaveChangesAsync();
     }
 

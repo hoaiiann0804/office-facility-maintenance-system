@@ -51,7 +51,13 @@ public static class ApplicationBuilderExtensions
                 var isProduction = !app.Environment.IsDevelopment();
                 var includeDemoData = app.Environment.IsDevelopment() ||
                                       app.Configuration.GetValue<bool>("DemoMode:Enabled", false);
-                await SeedData.InitializeAsync(dbContext, includeDemoData, isProduction);
+                await SeedData.InitializeAsync(
+                    dbContext,
+                    includeDemoData,
+                    isProduction,
+                    app.Configuration["AdminBootstrap:FullName"],
+                    app.Configuration["AdminBootstrap:Email"],
+                    app.Configuration["AdminBootstrap:TemporaryPassword"]);
                 app.Logger.LogInformation(
                     "Database migrations and seed data initialized successfully on attempt {Attempt}/{MaxAttempts} (IsProduction: {IsProduction}, IncludeDemoData: {IncludeDemoData}).",
                     attempt,
