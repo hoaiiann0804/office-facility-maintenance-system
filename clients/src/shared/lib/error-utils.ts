@@ -4,6 +4,8 @@ import axios from "axios";
  * Bảng dịch & chuẩn hóa các thông báo lỗi kỹ thuật/tiếng Anh từ API sang tiếng Việt thân thiện với người dùng cuối.
  */
 const KNOWN_ERROR_MESSAGES: Record<string, string> = {
+  "Please change your password before using the system.":
+    "Vui lòng đổi mật khẩu tạm trước khi sử dụng các chức năng của hệ thống.",
   // Equipment
   "Cannot delete equipment because it related maintenance tickets":
     "Không thể xóa thiết bị này vì đã có lịch sử phiếu bảo trì liên quan. Bạn có thể đổi trạng thái sang 'Thanh lý' thay vì xóa.",
@@ -106,6 +108,13 @@ export function getFriendlyErrorMessage(
   if (!error) return fallbackMessage;
 
   if (axios.isAxiosError(error)) {
+    // The forced-password-change gate returns a meaningful 403 message. Preserve it
+    // instead of replacing it with the generic permission-denied text below.
+    const responseMessage = error.response?.data?.message;
+    if (typeof responseMessage === "string" && KNOWN_ERROR_MESSAGES[responseMessage.trim()]) {
+      return KNOWN_ERROR_MESSAGES[responseMessage.trim()];
+    }
+
     // 1. Kiểm tra HTTP Status Code đặc biệt
     if (error.response?.status === 429) {
       const retryAfterHeader = error.response.headers?.["retry-after"];

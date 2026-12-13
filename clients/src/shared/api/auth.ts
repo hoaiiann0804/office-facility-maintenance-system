@@ -1,6 +1,7 @@
 import { http, setCsrfToken } from "./http";
 import type {
   ChangePasswordRequest,
+  ChangePasswordResponse,
   LoginRequest,
   LoginResponse,
   RoleName,
@@ -37,7 +38,8 @@ export async function me() {
 }
 
 export async function changePassword(request: ChangePasswordRequest) {
-  const { data } = await http.post<{ message: string }>("/auth/change-password", request);
+  const { data } = await http.post<ChangePasswordResponse>("/auth/change-password", request);
+  setCsrfToken(data.csrfToken);
   return data;
 }
 
