@@ -19,10 +19,22 @@ public static class SeedData
     public static async Task InitializeAsync(
         AppDbContext context,
         bool includeDemoData = true,
-        bool isProduction = false)
+        bool isProduction = false,
+        string? adminBootstrapFullName = null,
+        string? adminBootstrapEmail = null,
+        string? adminBootstrapTemporaryPassword = null)
     {
         // Role cơ bản luôn cần có ở mọi môi trường (Development & Production).
         await IdentitySeedData.SeedRolesAsync(context);
+
+        if (isProduction)
+        {
+            await IdentitySeedData.SeedProductionAdminAsync(
+                context,
+                adminBootstrapFullName,
+                adminBootstrapEmail,
+                adminBootstrapTemporaryPassword);
+        }
 
         if (!includeDemoData)
         {

@@ -65,28 +65,28 @@ export const wireframeData: WireframeData = {
     {
       label: "Admin",
       email: "admin@test.com",
-      password: "Temp@123456",
+      password: "",
       role: "Admin",
       hint: "Full access and configuration",
     },
     {
       label: "Manager",
       email: "manager@test.com",
-      password: "Temp@123456",
+      password: "",
       role: "Manager",
       hint: "Department scope and assignment",
     },
     {
       label: "Technician",
       email: "technician@test.com",
-      password: "Temp@123456",
+      password: "",
       role: "Technician",
       hint: "Execution and status updates",
     },
     {
       label: "Staff",
       email: "staff@test.com",
-      password: "Temp@123456",
+      password: "",
       role: "Staff",
       hint: "Create tickets and track progress",
     },
@@ -155,7 +155,7 @@ export const wireframeData: WireframeData = {
       isActive: true,
       mustChangePassword: true,
       lastLoginAt: "2026-07-01T10:45:00Z",
-      password: "Temp@123456",
+      password: "",
     },
     {
       id: 2,
@@ -168,7 +168,7 @@ export const wireframeData: WireframeData = {
       isActive: true,
       mustChangePassword: true,
       lastLoginAt: "2026-07-01T11:10:00Z",
-      password: "Temp@123456",
+      password: "",
     },
     {
       id: 3,
@@ -181,7 +181,7 @@ export const wireframeData: WireframeData = {
       isActive: true,
       mustChangePassword: true,
       lastLoginAt: "2026-07-02T09:15:00Z",
-      password: "Temp@123456",
+      password: "",
     },
     {
       id: 4,
@@ -194,7 +194,7 @@ export const wireframeData: WireframeData = {
       isActive: true,
       mustChangePassword: true,
       lastLoginAt: "2026-07-02T14:05:00Z",
-      password: "Temp@123456",
+      password: "",
     },
     {
       id: 5,
@@ -207,7 +207,7 @@ export const wireframeData: WireframeData = {
       isActive: true,
       mustChangePassword: false,
       lastLoginAt: "2026-07-03T09:35:00Z",
-      password: "Temp@123456",
+      password: "",
     },
   ],
   equipment: [
