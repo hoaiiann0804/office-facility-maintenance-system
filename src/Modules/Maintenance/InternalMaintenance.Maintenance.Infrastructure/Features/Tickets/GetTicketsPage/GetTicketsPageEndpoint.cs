@@ -28,6 +28,11 @@ public static class GetTicketsPageEndpoint
             IMaintenanceTicketReader ticketReader,
             CancellationToken cancellationToken) =>
         {
+            if (!TicketQueryRules.IsValidCreatedRange(query.CreatedFrom, query.CreatedTo))
+                return Results.BadRequest(new { message = "createdFrom must be earlier than createdTo (exclusive)." });
+            if (!TicketQueryRules.IsValidSort(query.SortBy, query.SortDirection))
+                return Results.BadRequest(new { message = "Unsupported ticket sort field or direction." });
+
             var actor = new MaintenanceTicketActor(
                 user.GetRequiredUserId(),
                 user.GetRole(),
@@ -38,6 +43,22 @@ public static class GetTicketsPageEndpoint
         .RequireAuthorization()
         .WithName("GetMaintenanceTickets")
         .Produces<PagedResponse<MaintenanceTicketResponse>>(StatusCodes.Status200OK);
+    }
+}
+
+public static class TicketQueryRules
+{
+    public static bool IsValidCreatedRange(DateTimeOffset? from, DateTimeOffset? to) =>
+        !from.HasValue || !to.HasValue || from.Value < to.Value;
+
+    public static bool IsValidSort(string? sortBy, string? direction)
+    {
+        var validSort = string.IsNullOrWhiteSpace(sortBy) ||
+            new[] { "createdAt", "dueAt", "priority", "status" }.Contains(sortBy, StringComparer.OrdinalIgnoreCase);
+        var validDirection = string.IsNullOrWhiteSpace(direction) ||
+            direction.Equals("asc", StringComparison.OrdinalIgnoreCase) ||
+            direction.Equals("desc", StringComparison.OrdinalIgnoreCase);
+        return validSort && validDirection;
     }
 }
 

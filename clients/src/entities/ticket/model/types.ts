@@ -91,9 +91,31 @@ export interface TicketQuery {
   // [FIX F-01 / G-08]: Truyền từ khóa tìm kiếm và bộ lọc trạng thái SLA lên Server
   keyword?: string;
   slaStatus?: string;
+  createdFrom?: string;
+  /** Exclusive upper bound; UI converts the selected local date's next midnight to UTC. */
+  createdTo?: string;
+  sortBy?: "createdAt" | "dueAt" | "priority" | "status";
+  sortDirection?: "asc" | "desc";
   page?: number;
   pageSize?: number;
 }
+
+export interface TicketSavedView {
+  id: number;
+  name: string;
+  keyword: string | null;
+  status: TicketStatus | null;
+  priority: TicketPriority | null;
+  slaStatus: string | null;
+  createdFrom: string | null;
+  createdTo: string | null;
+  sortBy: NonNullable<TicketQuery["sortBy"]>;
+  sortDirection: NonNullable<TicketQuery["sortDirection"]>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type TicketSavedViewRequest = Omit<TicketSavedView, "id" | "createdAt" | "updatedAt">;
 
 export interface PagedResponse<T> {
   items: T[];

@@ -35,6 +35,9 @@ public sealed class GetTicketsPageHandler(
         MaintenanceTicketActor actor,
         CancellationToken cancellationToken = default)
     {
+        // Mỗi trang chỉ trả tối đa 100 phiếu để tránh request vô tình kéo toàn bộ dữ liệu lên một lần.
+        query.PageSize = query.NormalizePageSize();
+        query.Page = query.ResolvedPage;
         var visibleTickets = await visibilityFilter.ApplyVisibilityAsync(
             db.MaintenanceTickets.AsNoTracking(),
             actor,
@@ -50,6 +53,11 @@ public sealed class GetTicketsPageHandler(
 
         if (query.EquipmentId.HasValue)
             visibleTickets = visibleTickets.Where(ticket => ticket.EquipmentId == query.EquipmentId.Value);
+
+        if (query.CreatedFrom.HasValue)
+            visibleTickets = visibleTickets.Where(ticket => ticket.CreatedAt >= query.CreatedFrom.Value.UtcDateTime);
+        if (query.CreatedTo.HasValue)
+            visibleTickets = visibleTickets.Where(ticket => ticket.CreatedAt < query.CreatedTo.Value.UtcDateTime);
 
         // [NGHIỆP VỤ 1 - TÌM KIẾM ĐA TIÊU CHÍ DƯỚI SQL SERVER (Keyword)]:
         // Trong vận hành thực tế, nhân viên và kỹ thuật viên không nhớ mã TicketCode dài mà thường tìm theo:
@@ -131,9 +139,25 @@ public sealed class GetTicketsPageHandler(
             };
         }
 
+        var sortBy = (query.SortBy ?? "createdAt").Trim().ToLowerInvariant();
+        var descending = !string.Equals(query.SortDirection, "asc", StringComparison.OrdinalIgnoreCase);
+        // Chỉ các biểu thức sort định trước được dùng; không ghép tên trường từ query vào SQL.
+        var orderedTickets = (sortBy, descending) switch
+        {
+            ("createdat", false) => visibleTickets.OrderBy(ticket => ticket.CreatedAt),
+            ("createdat", true) => visibleTickets.OrderByDescending(ticket => ticket.CreatedAt),
+            // Phiếu không có hạn SLA được xếp sau phiếu có hạn để không che việc sắp đến hạn.
+            ("dueat", false) => visibleTickets.OrderBy(ticket => !ticket.DueAt.HasValue).ThenBy(ticket => ticket.DueAt),
+            ("dueat", true) => visibleTickets.OrderBy(ticket => !ticket.DueAt.HasValue).ThenByDescending(ticket => ticket.DueAt),
+            ("priority", false) => visibleTickets.OrderBy(ticket => ticket.Priority == TicketPriorities.Low ? 0 : ticket.Priority == TicketPriorities.Medium ? 1 : ticket.Priority == TicketPriorities.High ? 2 : 3),
+            ("priority", true) => visibleTickets.OrderByDescending(ticket => ticket.Priority == TicketPriorities.Low ? 0 : ticket.Priority == TicketPriorities.Medium ? 1 : ticket.Priority == TicketPriorities.High ? 2 : 3),
+            ("status", false) => visibleTickets.OrderBy(ticket => ticket.Status),
+            ("status", true) => visibleTickets.OrderByDescending(ticket => ticket.Status),
+            _ => visibleTickets.OrderByDescending(ticket => ticket.CreatedAt)
+        };
+
         var totalItems = await visibleTickets.CountAsync(cancellationToken);
-        var responses = await visibleTickets
-            .OrderByDescending(ticket => ticket.CreatedAt)
+        var responses = await orderedTickets
             .ThenBy(ticket => ticket.Id)
             .ApplyPaging(query)
             .Select(TicketMappingExtensions.ResponseProjection)

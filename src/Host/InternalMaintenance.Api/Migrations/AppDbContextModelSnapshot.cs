@@ -339,6 +339,9 @@ namespace InternalMaintenance.Api.Migrations
 
                     b.HasIndex("AssignedTechnicianId");
 
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("IX_MaintenanceTickets_CreatedAt");
+
                     b.HasIndex("CreatedByUserId");
 
                     b.HasIndex("EquipmentId")
@@ -393,6 +396,70 @@ namespace InternalMaintenance.Api.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("TicketComments");
+                });
+
+            modelBuilder.Entity("InternalMaintenance.Maintenance.Domain.TicketSavedView", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTimeOffset?>("CreatedFrom")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("CreatedTo")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Keyword")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<int>("OwnerUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Priority")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("SlaStatus")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("SortBy")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("SortDirection")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("nvarchar(4)");
+
+                    b.Property<string>("Status")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId");
+
+                    b.HasIndex("OwnerUserId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("TicketSavedViews");
                 });
 
             modelBuilder.Entity("InternalMaintenance.Maintenance.Domain.TicketStatusHistory", b =>

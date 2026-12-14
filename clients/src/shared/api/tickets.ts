@@ -9,6 +9,8 @@ import type {
   TicketComment,
   TicketHistoryItem,
   TicketQuery,
+  TicketSavedView,
+  TicketSavedViewRequest,
   UpdateTicketRequest,
   TicketStatusHistoryResponse,
 } from "../../entities/ticket/model/types";
@@ -16,6 +18,25 @@ import type {
 export async function getTickets(query: TicketQuery = {}) {
   const { data } = await http.get<PagedResponse<MaintenanceTicket>>("/tickets", { params: query });
   return data;
+}
+
+export async function getTicketSavedViews() {
+  const { data } = await http.get<TicketSavedView[]>("/tickets/saved-views");
+  return data;
+}
+
+export async function createTicketSavedView(payload: TicketSavedViewRequest) {
+  const { data } = await http.post<TicketSavedView>("/tickets/saved-views", payload);
+  return data;
+}
+
+export async function updateTicketSavedView(id: number, payload: TicketSavedViewRequest) {
+  const { data } = await http.put<TicketSavedView>(`/tickets/saved-views/${id}`, payload);
+  return data;
+}
+
+export async function deleteTicketSavedView(id: number) {
+  await http.delete(`/tickets/saved-views/${id}`);
 }
 
 export async function getTicketById(id: number) {

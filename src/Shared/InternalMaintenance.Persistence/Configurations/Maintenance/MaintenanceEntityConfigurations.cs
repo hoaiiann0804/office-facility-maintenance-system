@@ -10,6 +10,7 @@ public sealed class MaintenanceTicketConfiguration : IEntityTypeConfiguration<Ma
     public void Configure(EntityTypeBuilder<MaintenanceTicket> builder)
     {
         builder.HasIndex(ticket => ticket.TicketCode).IsUnique();
+        builder.HasIndex(ticket => ticket.CreatedAt).HasDatabaseName("IX_MaintenanceTickets_CreatedAt");
         builder.Property(ticket => ticket.RowVersion).IsRowVersion();
         builder.Property(ticket => ticket.Priority).HasMaxLength(20).IsRequired();
         builder.Property(ticket => ticket.Status).HasMaxLength(30).IsRequired();
@@ -28,6 +29,23 @@ public sealed class MaintenanceTicketConfiguration : IEntityTypeConfiguration<Ma
             .IsUnique()
             // Resolved vẫn chiếm thiết bị tới khi đóng; filtered index phải khớp tập status của domain.
             .HasFilter($"[Status] IN ({string.Join(", ", TicketWorkflowRules.EquipmentOccupyingStatuses.Select(status => $"'{status}'"))})");
+    }
+}
+
+public sealed class TicketSavedViewConfiguration : IEntityTypeConfiguration<TicketSavedView>
+{
+    public void Configure(EntityTypeBuilder<TicketSavedView> builder)
+    {
+        builder.HasKey(view => view.Id);
+        builder.Property(view => view.Name).HasMaxLength(80).IsRequired();
+        builder.Property(view => view.Keyword).HasMaxLength(200);
+        builder.Property(view => view.Status).HasMaxLength(30);
+        builder.Property(view => view.Priority).HasMaxLength(20);
+        builder.Property(view => view.SlaStatus).HasMaxLength(30);
+        builder.Property(view => view.SortBy).HasMaxLength(30).IsRequired();
+        builder.Property(view => view.SortDirection).HasMaxLength(4).IsRequired();
+        builder.HasIndex(view => new { view.OwnerUserId, view.Name }).IsUnique();
+        builder.HasIndex(view => view.OwnerUserId);
     }
 }
 

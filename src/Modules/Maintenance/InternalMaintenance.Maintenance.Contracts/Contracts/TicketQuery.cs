@@ -6,6 +6,8 @@ namespace InternalMaintenance.Maintenance.Contracts;
 // trong khi các rule phân trang dùng lại BuildingBlocks mà không phụ thuộc vào API.
 public class TicketQuery : PaginationQuery
 {
+    public const int MaxTicketPageSize = 100;
+
     public string? Status { get; set; }
     public string? Priority { get; set; }
     public int? EquipmentId { get; set; }
@@ -15,4 +17,12 @@ public class TicketQuery : PaginationQuery
     // trên toàn bộ dữ liệu trước khi phân trang, thay vì chỉ lọc cục bộ 10 bản ghi ở Client.
     public string? Keyword { get; set; }
     public string? SlaStatus { get; set; }
+
+    // Ngày lọc được gửi dưới dạng timestamp có offset; UI chuyển đầu/ngày cuối địa phương sang UTC.
+    public DateTimeOffset? CreatedFrom { get; set; }
+    public DateTimeOffset? CreatedTo { get; set; }
+    public string? SortBy { get; set; }
+    public string? SortDirection { get; set; }
+
+    public int NormalizePageSize() => Math.Clamp(ResolvedPageSize, 1, MaxTicketPageSize);
 }
