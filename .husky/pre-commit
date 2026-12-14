@@ -1,2 +1,14 @@
 #!/usr/bin/env sh
-cd clients && pnpm lint-staged
+set -eu
+
+repo_root="$(git rev-parse --show-toplevel)"
+
+# Format/lint files staged for commit before running the project tests.
+cd "$repo_root/clients"
+pnpm lint-staged
+
+cd "$repo_root"
+dotnet test InternalMaintenanceManagement.slnx --configuration Release
+
+cd "$repo_root/clients"
+pnpm exec vitest run --pool=threads --maxWorkers=1

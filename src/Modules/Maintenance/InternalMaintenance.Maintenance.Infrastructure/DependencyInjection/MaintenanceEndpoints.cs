@@ -8,6 +8,7 @@ using InternalMaintenance.Maintenance.Infrastructure.Features.Tickets.GetTicketB
 using InternalMaintenance.Maintenance.Infrastructure.Features.Tickets.GetTicketComments;
 using InternalMaintenance.Maintenance.Infrastructure.Features.Tickets.GetTicketHistory;
 using InternalMaintenance.Maintenance.Infrastructure.Features.Tickets.GetTicketsPage;
+using InternalMaintenance.Maintenance.Infrastructure.Features.Tickets.SavedViews;
 using InternalMaintenance.Maintenance.Infrastructure.Features.Tickets.UpdateTicket;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -30,6 +31,7 @@ public static class MaintenanceEndpoints
             .RequireAuthorization();
 
         ticketsGroup.MapGetTicketsPageEndpoint();
+        ticketsGroup.MapTicketSavedViewEndpoints();
         ticketsGroup.MapGetTicketByIdEndpoint();
         ticketsGroup.MapCreateTicketEndpoint();
         ticketsGroup.MapUpdateTicketEndpoint();

@@ -1,12 +1,22 @@
 import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TICKET_PRIORITIES, TICKET_WORKFLOW_STATUSES } from "../../entities/ticket/model/constants";
 import type {
   TicketHistoryItem,
   TicketPriority,
   TicketStatus,
+  TicketQuery,
+  TicketSavedView,
 } from "../../entities/ticket/model/types";
 import { useTicketDetailQuery } from "../../features/tickets/api/use-ticket-detail-query";
 import { useTicketsQuery } from "../../features/tickets/api/use-tickets-query";
+import { useAuthStore } from "../../features/auth/model/auth-store";
+import {
+  createTicketSavedView,
+  deleteTicketSavedView,
+  getTicketSavedViews,
+  updateTicketSavedView,
+} from "../../shared/api/tickets";
 import { CreateTicketModal } from "../../features/tickets/components/create-ticket-modal";
 import { EditTicketModal } from "../../features/tickets/components/edit-ticket-modal";
 import { TicketActionPanel } from "../../features/tickets/components/ticket-action-panel";
@@ -34,17 +44,71 @@ import {
 import { formatDateTime } from "@/shared/lib/date-utils";
 
 type SlaFilterType = "All" | "InSLA" | "NearBreach" | "Breached" | "MetSLA" | "Paused";
+type TicketSortBy = NonNullable<TicketQuery["sortBy"]>;
+
+function localDateStartIso(value: string): string | undefined {
+  if (!value) return undefined;
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, month - 1, day).toISOString();
+}
+
+function localDateEndExclusiveIso(value: string): string | undefined {
+  if (!value) return undefined;
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, month - 1, day + 1).toISOString();
+}
+
+function dateForInput(value: string | null): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
 
 export function TicketsPage() {
   const [search, setSearch] = useState("");
   const [ticketStatus, setTicketStatus] = useState<"All" | TicketStatus>("All");
   const [ticketPriority, setTicketPriority] = useState<"All" | TicketPriority>("All");
   const [slaFilter, setSlaFilter] = useState<SlaFilterType>("All");
+  const [createdFrom, setCreatedFrom] = useState("");
+  const [createdTo, setCreatedTo] = useState("");
+  const [sortBy, setSortBy] = useState<TicketSortBy>("createdAt");
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
+  const [savedViewName, setSavedViewName] = useState("");
+  const [selectedSavedViewId, setSelectedSavedViewId] = useState("");
   const [page, setPage] = useState(1);
   const pageSize = 10;
   const [selectedTicketId, setSelectedTicketId] = useState<number | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const session = useAuthStore((state) => state.session);
+  const queryClient = useQueryClient();
+  const savedViewsQuery = useQuery({
+    queryKey: ["ticketSavedViews", session?.user.id],
+    queryFn: getTicketSavedViews,
+    enabled: Boolean(session),
+  });
+  const saveViewMutation = useMutation({
+    mutationFn: createTicketSavedView,
+    onSuccess: async (savedView) => {
+      await queryClient.invalidateQueries({ queryKey: ["ticketSavedViews", session?.user.id] });
+      setSelectedSavedViewId(String(savedView.id));
+      setSavedViewName(savedView.name);
+    },
+  });
+  const deleteViewMutation = useMutation({
+    mutationFn: deleteTicketSavedView,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["ticketSavedViews", session?.user.id] });
+      setSelectedSavedViewId("");
+    },
+  });
+  const updateViewMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: Parameters<typeof createTicketSavedView>[0] }) => updateTicketSavedView(id, payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["ticketSavedViews", session?.user.id] });
+    },
+  });
 
   // [FIX F-01 / G-08 - TÌM KIẾM & LỌC SLA TRỰC TIẾP TRÊN SQL SERVER]:
   // Truyền thẳng keyword (mã phiếu, tiêu đề, tên/mã thiết bị, người tạo) và slaStatus
@@ -59,6 +123,10 @@ export function TicketsPage() {
     priority: ticketPriority === "All" ? undefined : ticketPriority,
     keyword: search.trim() || undefined,
     slaStatus: slaFilter === "All" ? undefined : slaFilter,
+    createdFrom: localDateStartIso(createdFrom),
+    createdTo: localDateEndExclusiveIso(createdTo),
+    sortBy,
+    sortDirection,
     page,
     pageSize,
   });
@@ -68,6 +136,35 @@ export function TicketsPage() {
 
   const tickets = useMemo(() => ticketsPage?.items ?? [], [ticketsPage?.items]);
   const filteredTickets = tickets;
+
+  const applySavedView = (view: TicketSavedView) => {
+    // Saved view khôi phục nguyên bộ lọc đã lưu; người dùng bắt đầu từ trang đầu để không rơi vào trang rỗng.
+    setSearch(view.keyword ?? "");
+    setTicketStatus((view.status ?? "All") as TicketStatus | "All");
+    setTicketPriority((view.priority ?? "All") as TicketPriority | "All");
+    setSlaFilter((view.slaStatus ?? "All") as SlaFilterType);
+    setCreatedFrom(dateForInput(view.createdFrom));
+    setCreatedTo(dateForInput(view.createdTo ? new Date(new Date(view.createdTo).getTime() - 1).toISOString() : null));
+    setSortBy(view.sortBy);
+    setSortDirection(view.sortDirection);
+    setSelectedSavedViewId(String(view.id));
+    setSavedViewName(view.name);
+    setPage(1);
+  };
+
+  const saveCurrentView = () => {
+    saveViewMutation.mutate({
+      name: savedViewName.trim(),
+      keyword: search.trim() || null,
+      status: ticketStatus === "All" ? null : ticketStatus,
+      priority: ticketPriority === "All" ? null : ticketPriority,
+      slaStatus: slaFilter === "All" ? null : slaFilter,
+      createdFrom: localDateStartIso(createdFrom) ?? null,
+      createdTo: localDateEndExclusiveIso(createdTo) ?? null,
+      sortBy,
+      sortDirection,
+    });
+  };
 
   const activeTicketId = selectedTicketId ?? filteredTickets[0]?.id ?? null;
 
@@ -131,9 +228,9 @@ export function TicketsPage() {
       </div>
 
       {/* Main Grid: Left Master List (5 cols) & Right Detail (7 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Left Column: Master Tickets List (5 cols) */}
-        <Card className="lg:col-span-5 flex flex-col h-[calc(100vh-16rem)]">
+        <Card className="xl:col-span-4 flex flex-col xl:sticky xl:top-4 xl:h-[calc(100vh-2rem)] xl:min-h-[36rem]">
           <CardHeader className="pb-3 border-b space-y-3">
             <div className="flex items-center justify-between">
               <CardTitle className="text-base font-semibold">Tickets</CardTitle>
@@ -226,10 +323,85 @@ export function TicketsPage() {
                   </select>
                 </div>
               </div>
+
+              <details className="group rounded-md border px-2 py-1.5">
+                <summary className="cursor-pointer text-[10px] font-medium text-muted-foreground">Lọc ngày, sắp xếp và bộ lọc cá nhân</summary>
+                <div className="mt-2 space-y-2">
+              <div className="grid grid-cols-2 gap-1.5">
+                <div className="space-y-1">
+                  <Label className="text-[10px] text-muted-foreground">Tạo từ ngày</Label>
+                  <Input type="date" value={createdFrom} onChange={(e) => { setCreatedFrom(e.target.value); setPage(1); }} className="h-8 text-[11px]" />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[10px] text-muted-foreground">Đến ngày</Label>
+                  <Input type="date" value={createdTo} onChange={(e) => { setCreatedTo(e.target.value); setPage(1); }} className="h-8 text-[11px]" />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-[1fr_auto] gap-1.5">
+                <div className="space-y-1">
+                  <Label className="text-[10px] text-muted-foreground">Sắp xếp</Label>
+                  <select value={`${sortBy}:${sortDirection}`} onChange={(e) => {
+                    const [field, direction] = e.target.value.split(":") as [TicketSortBy, "asc" | "desc"];
+                    setSortBy(field); setSortDirection(direction); setPage(1);
+                  }} className="flex h-8 w-full rounded-md border border-input bg-transparent px-2 text-[11px]">
+                    <option value="createdAt:desc">Ngày tạo mới nhất</option>
+                    <option value="createdAt:asc">Ngày tạo cũ nhất</option>
+                    <option value="dueAt:asc">Hạn SLA gần nhất</option>
+                    <option value="dueAt:desc">Hạn SLA xa nhất</option>
+                    <option value="priority:desc">Ưu tiên cao nhất</option>
+                    <option value="priority:asc">Ưu tiên thấp nhất</option>
+                    <option value="status:asc">Trạng thái A–Z</option>
+                    <option value="status:desc">Trạng thái Z–A</option>
+                  </select>
+                </div>
+                <div className="flex items-end">
+                  <Button type="button" variant="outline" className="h-8 px-2 text-[10px]" onClick={() => {
+                    setSearch(""); setTicketStatus("All"); setTicketPriority("All"); setSlaFilter("All");
+                    setCreatedFrom(""); setCreatedTo(""); setSortBy("createdAt"); setSortDirection("desc"); setPage(1);
+                  }}>Xóa lọc</Button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-[1fr_auto_auto] gap-1.5 items-end">
+                <div className="space-y-1">
+                  <Label className="text-[10px] text-muted-foreground">Bộ lọc cá nhân</Label>
+                  <select className="flex h-8 w-full rounded-md border border-input bg-transparent px-2 text-[11px]" value={selectedSavedViewId} onChange={(e) => {
+                    const view = savedViewsQuery.data?.find((item) => String(item.id) === e.target.value);
+                    if (view) applySavedView(view); else { setSelectedSavedViewId(""); setSavedViewName(""); }
+                  }}>
+                    <option value="">Chọn bộ lọc đã lưu</option>
+                    {(savedViewsQuery.data ?? []).map((view) => <option key={view.id} value={view.id}>{view.name}</option>)}
+                  </select>
+                </div>
+                <Button type="button" variant="outline" className="h-8 px-2 text-[10px]" disabled={!selectedSavedViewId || deleteViewMutation.isPending} onClick={() => deleteViewMutation.mutate(Number(selectedSavedViewId))}>Xóa</Button>
+                <Button type="button" variant="outline" className="h-8 px-2 text-[10px]" disabled={!selectedSavedViewId || !savedViewName.trim() || updateViewMutation.isPending} onClick={() => {
+                  const selected = savedViewsQuery.data?.find((view) => String(view.id) === selectedSavedViewId);
+                  if (!selected) return;
+                  updateViewMutation.mutate({ id: selected.id, payload: {
+                    name: savedViewName.trim(), keyword: search.trim() || null,
+                    status: ticketStatus === "All" ? null : ticketStatus,
+                    priority: ticketPriority === "All" ? null : ticketPriority,
+                    slaStatus: slaFilter === "All" ? null : slaFilter,
+                    createdFrom: localDateStartIso(createdFrom) ?? null,
+                    createdTo: localDateEndExclusiveIso(createdTo) ?? null,
+                    sortBy, sortDirection,
+                  }});
+                }}>Enregistrer</Button>
+              </div>
+              <div className="grid grid-cols-[1fr_auto] gap-1.5">
+                <Input value={savedViewName} onChange={(e) => setSavedViewName(e.target.value)} maxLength={80} placeholder="Tên bộ lọc mới" className="h-8 text-[11px]" />
+                <Button type="button" className="h-8 px-2 text-[10px]" disabled={!savedViewName.trim() || saveViewMutation.isPending} onClick={saveCurrentView}>Lưu bộ lọc</Button>
+              </div>
+              {(saveViewMutation.isError || updateViewMutation.isError || deleteViewMutation.isError || savedViewsQuery.isError) && (
+                <p className="text-[10px] text-destructive">Không thể lưu/tải bộ lọc. Kiểm tra tên trùng hoặc kết nối rồi thử lại.</p>
+              )}
+                </div>
+              </details>
             </div>
           </CardHeader>
 
-          <CardContent className="p-2 overflow-y-auto flex-1 divide-y">
+          <CardContent className="p-2 overflow-y-auto flex-1 divide-y min-h-0">
             {isLoading ? (
               <div className="py-12 flex justify-center">
                 <div className="h-6 w-6 rounded-full border-2 border-primary/20 border-t-primary animate-spin" />
@@ -317,7 +489,7 @@ export function TicketsPage() {
         </Card>
 
         {/* Right Column: Ticket Detail View (7 cols) */}
-        <div className="lg:col-span-7 space-y-6">
+        <div className="xl:col-span-8 space-y-5 min-w-0">
           {isSelectedTicketLoading ? (
             <Card>
               <CardContent className="py-16 flex justify-center">
@@ -336,7 +508,7 @@ export function TicketsPage() {
               <TicketSlaDetailBar ticket={selectedTicket} />
 
               {/* Ticket Main Info Card */}
-              <Card>
+              <Card className="min-w-0">
                 <CardHeader className="pb-3 border-b">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="space-y-1">
@@ -364,49 +536,49 @@ export function TicketsPage() {
                   </div>
                 </CardHeader>
 
-                <CardContent className="p-5 space-y-4">
+                <CardContent className="p-5 lg:p-6 space-y-5">
                   {/* Meta Details Grid */}
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 p-3 rounded-xl bg-muted/30 border text-xs">
-                    <div>
+                  <div className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-5 gap-x-4 gap-y-4 p-4 rounded-xl bg-muted/30 border text-xs">
+                    <div className="min-w-0">
                       <p className="text-[10px] uppercase font-semibold text-muted-foreground">
                         Thiết bị
                       </p>
-                      <p className="font-semibold text-foreground mt-0.5 truncate">
+                      <p className="font-semibold text-foreground mt-1 break-words leading-relaxed">
                         {selectedTicket.equipmentCode} — {selectedTicket.equipmentName}
                       </p>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-[10px] uppercase font-semibold text-muted-foreground">
                         Người yêu cầu
                       </p>
-                      <p className="font-medium text-foreground mt-0.5 flex items-center gap-1">
+                      <p className="font-medium text-foreground mt-1 flex items-start gap-1 break-words leading-relaxed">
                         <User className="h-3 w-3 text-muted-foreground shrink-0" />
                         {selectedTicket.createdByUserName}
                       </p>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-[10px] uppercase font-semibold text-muted-foreground">
                         Kỹ thuật viên chính
                       </p>
-                      <p className="font-medium text-foreground mt-0.5 flex items-center gap-1">
+                      <p className="font-medium text-foreground mt-1 flex items-start gap-1 break-words leading-relaxed">
                         <User className="h-3 w-3 text-muted-foreground shrink-0" />
                         {selectedTicket.assignedTechnicianName || "Chưa phân công"}
                       </p>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-[10px] uppercase font-semibold text-muted-foreground">
                         Kỹ thuật viên hỗ trợ
                       </p>
-                      <p className="font-medium text-foreground mt-0.5 flex items-center gap-1">
+                      <p className="font-medium text-foreground mt-1 flex items-start gap-1 break-words leading-relaxed">
                         <User className="h-3 w-3 text-muted-foreground shrink-0" />
                         {selectedTicket.supportTechnicianName || "Không có"}
                       </p>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-[10px] uppercase font-semibold text-muted-foreground">
                         Thời gian tạo
                       </p>
-                      <p className="font-medium text-foreground mt-0.5 flex items-center gap-1">
+                      <p className="font-medium text-foreground mt-1 flex items-start gap-1 break-words leading-relaxed">
                         <Calendar className="h-3 w-3 text-muted-foreground shrink-0" />
                         {formatDateTime(selectedTicket.createdAt)}
                       </p>
@@ -418,7 +590,7 @@ export function TicketsPage() {
                     <Label className="text-xs font-semibold text-muted-foreground">
                       Mô tả sự cố
                     </Label>
-                    <div className="p-3.5 rounded-xl border bg-card text-xs text-foreground leading-relaxed whitespace-pre-wrap">
+                    <div className="p-4 rounded-xl border bg-card text-sm text-foreground leading-7 whitespace-pre-wrap break-words">
                       {selectedTicket.description}
                     </div>
                   </div>
@@ -429,7 +601,7 @@ export function TicketsPage() {
                       <Label className="font-semibold text-emerald-700 dark:text-emerald-400">
                         Ghi chú kết quả xử lý
                       </Label>
-                      <p className="text-foreground leading-relaxed">
+                      <p className="text-sm text-foreground leading-7 whitespace-pre-wrap break-words">
                         {selectedTicket.resolutionNote}
                       </p>
                     </div>
@@ -439,7 +611,7 @@ export function TicketsPage() {
                   {selectedTicket.cancellationReason && (
                     <div className="space-y-1.5 p-3 rounded-xl border bg-destructive/5 border-destructive/20 text-xs">
                       <Label className="font-semibold text-destructive">Lý do hủy ticket</Label>
-                      <p className="text-foreground leading-relaxed">
+                      <p className="text-sm text-foreground leading-7 whitespace-pre-wrap break-words">
                         {selectedTicket.cancellationReason}
                       </p>
                     </div>

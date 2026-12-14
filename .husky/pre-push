@@ -1,0 +1,14 @@
+#!/usr/bin/env sh
+set -eu
+
+repo_root="$(git rev-parse --show-toplevel)"
+
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    powershell_path="$(cygpath -w "$repo_root/tools/dev-check.ps1")"
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$powershell_path"
+    ;;
+  *)
+    sh "$repo_root/tools/dev-check.sh"
+    ;;
+esac

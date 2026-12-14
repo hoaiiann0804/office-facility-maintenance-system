@@ -381,16 +381,21 @@ InternalMaintenanceManagement.slnx
 **EN:** Contributions are welcome! For major architectural changes, please open an issue first to discuss scope and design.  
 **VI:** Mọi đóng góp đều được hoan nghênh! Với các thay đổi lớn về kiến trúc, vui lòng mở issue trước để thảo luận.
 
-1. **Create a feature branch / Tạo nhánh mới**:
+1. **Validate and create a feature branch / Kiểm tra rồi tạo nhánh mới**:
    ```bash
-   git checkout -b feat/your-feature-name
+   git switch main
+   git pull --ff-only
+   sh tools/new-feature-branch.sh feat/your-feature-name
    ```
+   PowerShell on Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\new-feature-branch.ps1 feat/your-feature-name`.
+   The helper requires a clean worktree and runs the full backend/frontend validation before it creates the branch. If validation fails, no branch is created.
 2. **Follow Vertical Slice & Module Boundaries / Tuân thủ ranh giới kiến trúc**:
    - Place new use cases inside `Features/` of the target module. / Đặt tính năng mới trong thư mục `Features/` của module tương ứng.
    - Never reference another module's Domain entities directly; communicate via `*.Contracts`. / Giao tiếp liên module qua `*.Contracts`, không tham chiếu chéo Entity Domain.
-   - Ensure `dotnet test InternalMaintenanceManagement.slnx` (especially `Architecture.Tests`) passes 100%.
+   - Ensure the backend and frontend validation passes before coding. The `pre-commit` hook runs staged frontend formatting/linting, all backend tests, and frontend tests. The `pre-push` hook runs the full local CI checks: backend restore/build/tests plus frontend tests/lint/build.
+   - Pushes to feature branches and pull requests targeting `main` also run GitHub Actions. Configure repository branch protection to require the backend and frontend validation checks before merging into `main`.
 3. **Code Formatting / Chuẩn hóa Code**:
-   - Frontend commits are automatically checked & formatted by **Husky + lint-staged + Prettier**.
+   - Frontend staged files are automatically checked & formatted by **Husky + lint-staged + Prettier**.
    - Backend code follows the root `.editorconfig`.
 
 ---
