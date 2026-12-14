@@ -22,9 +22,13 @@ http.interceptors.request.use((config) => {
     .split(";")
     .map((part) => part.trim())
     .find((part) => part.startsWith(`${env.csrfCookieName}=`));
-  const token =
-    csrfToken ??
-    (csrfCookie ? decodeURIComponent(csrfCookie.slice(`${env.csrfCookieName}=`.length)) : null);
+  // On same-origin deployments the readable cookie is the source of truth. A tab
+  // may retain an older in-memory token after another tab refreshed or replaced
+  // the session. For cross-origin API deployments the cookie is not readable by
+  // the SPA, so use the token returned by the authenticated auth endpoints.
+  const token = csrfCookie
+    ? decodeURIComponent(csrfCookie.slice(`${env.csrfCookieName}=`.length))
+    : csrfToken;
   if (token) {
     config.headers.set("X-XSRF-TOKEN", token);
   }

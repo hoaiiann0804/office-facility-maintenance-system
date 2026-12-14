@@ -4,6 +4,8 @@ import axios from "axios";
  * Bảng dịch & chuẩn hóa các thông báo lỗi kỹ thuật/tiếng Anh từ API sang tiếng Việt thân thiện với người dùng cuối.
  */
 const KNOWN_ERROR_MESSAGES: Record<string, string> = {
+  "CSRF validation failed.":
+    "Phiên bảo mật không còn đồng bộ. Vui lòng tải lại trang; nếu lỗi còn tiếp diễn, hãy đăng nhập lại.",
   "Please change your password before using the system.":
     "Vui lòng đổi mật khẩu tạm trước khi sử dụng các chức năng của hệ thống.",
   // Equipment
