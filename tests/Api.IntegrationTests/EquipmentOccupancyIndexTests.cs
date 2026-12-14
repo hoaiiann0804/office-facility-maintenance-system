@@ -100,7 +100,9 @@ public sealed class EquipmentOccupancyIndexTests
         db.AddRange(user, equipment);
         await db.SaveChangesAsync();
 
-        var now = DateTime.UtcNow;
+        // Neo fixture vào giữa trưa UTC để cả hai lần dispatch lùi 1–2 giờ luôn nằm trong cùng ngày báo cáo.
+        // Dùng thời điểm hiện tại làm mốc khiến test chập chờn khi CI chạy gần nửa đêm UTC.
+        var now = DateTime.UtcNow.Date.AddHours(12);
         var ticket = MaintenanceTicket.Create(
             "MT-REPORT-COST", "Vendor repair", "Exercise SQL cost aggregation",
             equipment.Id, user.Id, TicketPriorities.Medium, now.AddDays(-1));
