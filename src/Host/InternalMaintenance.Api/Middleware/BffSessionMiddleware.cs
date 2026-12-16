@@ -18,6 +18,15 @@ public sealed class BffSessionMiddleware(RequestDelegate next, IConfiguration co
 
     public async Task InvokeAsync(HttpContext context, BffSessionService sessions)
     {
+        // The demo reverse proxy removes /demo before forwarding to the API. Restore it
+        // as PathBase so BFF cookies use /demo and remain isolated from the self-host app.
+        // This also makes session/CSRF cookies available to requests under /demo/api.
+        if (string.Equals(configuration["Bff:CookiePath"], "/demo", StringComparison.Ordinal) &&
+            context.Request.PathBase != "/demo")
+        {
+            context.Request.PathBase = "/demo";
+        }
+
         var hasSessionCookie = context.Request.Cookies.ContainsKey(sessions.SessionCookieName);
         if (!SafeMethods.Contains(context.Request.Method))
         {
