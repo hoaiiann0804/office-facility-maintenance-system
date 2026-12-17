@@ -46,6 +46,49 @@ public class MaintenanceTicketSlaTests
         Assert.Equal(360, ticket.TotalSlaPausedMinutes);
     }
 
+    [Fact]
+    public void Rejecting_vendor_pause_removes_provisional_extension_and_recalculates_sla()
+    {
+        var createdAt = Utc(2026, 5, 1, 8);
+        var ticket = CreateInProgress(createdAt);
+        ticket.SendToVendor(Utc(2026, 5, 1, 12));
+        ticket.ReturnFromVendor(Utc(2026, 5, 1, 18), 360);
+
+        ticket.RejectVendorSlaPause(360, Utc(2026, 5, 2, 10));
+
+        Assert.Equal(SlaPolicy.CalculateDueAt(createdAt, TicketPriorities.Medium), ticket.DueAt);
+        Assert.Equal(0, ticket.TotalSlaPausedMinutes);
+        Assert.Equal(SlaPolicy.Breached, ticket.SlaStatus);
+    }
+
+    [Fact]
+    public void Approved_pause_is_counted_as_confirmed_only_once()
+    {
+        var ticket = CreateInProgress(Utc(2026, 5, 1, 8));
+        ticket.SendToVendor(Utc(2026, 5, 1, 12));
+        ticket.ReturnFromVendor(Utc(2026, 5, 1, 18), 360);
+
+        ticket.ApproveVendorSlaPause(360);
+
+        Assert.Equal(360, ticket.TotalSlaPausedMinutes);
+        Assert.Equal(360, ticket.ApprovedSlaPausedMinutes);
+        Assert.Equal(Utc(2026, 5, 2, 14), ticket.DueAt);
+    }
+
+    [Fact]
+    public void Rejecting_pause_after_resolution_revises_provisional_met_result_to_missed()
+    {
+        var ticket = CreateInProgress(Utc(2026, 5, 1, 8));
+        ticket.SendToVendor(Utc(2026, 5, 1, 12));
+        ticket.ReturnFromVendor(Utc(2026, 5, 1, 18), 360);
+        ticket.Resolve("Repair completed", Utc(2026, 5, 2, 10));
+        Assert.Equal(SlaPolicy.MetSLA, ticket.SlaStatus);
+
+        ticket.RejectVendorSlaPause(360, Utc(2026, 5, 2, 10));
+
+        Assert.Equal(SlaPolicy.MissedSLA, ticket.SlaStatus);
+    }
+
     private static MaintenanceTicket CreateInProgress(DateTime createdAt)
     {
         var ticket = MaintenanceTicket.Create("MT-TEST", "Printer issue", "Description",

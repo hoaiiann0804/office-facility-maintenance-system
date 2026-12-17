@@ -1,7 +1,11 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import axios from "axios";
-import type { MaintenanceTicketDetail, TicketStatus } from "../../../entities/ticket/model/types";
+import type {
+  MaintenanceTicketDetail,
+  TicketSlaPauseReasonCode,
+  TicketStatus,
+} from "../../../entities/ticket/model/types";
 import type { RoleName } from "../../../entities/auth/model/types";
 import type { UserQuery } from "../../../entities/user/model/types";
 import { useAuthStore } from "../../auth/model/auth-store";
@@ -71,6 +75,8 @@ export function TicketActionPanel({ ticket }: Props) {
   const [vendorReturnDate, setVendorReturnDate] = useState("");
   const [vendorNote, setVendorNote] = useState("");
   const [vendorRepairCost, setVendorRepairCost] = useState("");
+  const [slaPauseReasonCode, setSlaPauseReasonCode] = useState<TicketSlaPauseReasonCode | "">("");
+  const [slaPauseReasonNote, setSlaPauseReasonNote] = useState("");
 
   const [prevTicket, setPrevTicket] = useState(ticket);
   if (ticket !== prevTicket) {
@@ -85,6 +91,8 @@ export function TicketActionPanel({ ticket }: Props) {
     setVendorReturnDate("");
     setVendorNote("");
     setVendorRepairCost("");
+    setSlaPauseReasonCode("");
+    setSlaPauseReasonNote("");
   }
 
   const assignMutation = useAssignTicketMutation(ticket.id);
@@ -191,6 +199,12 @@ export function TicketActionPanel({ ticket }: Props) {
         toast.error("Ngày dự kiến trả thiết bị không được ở trong quá khứ.");
         return;
       }
+      // Chính sách yêu cầu mọi lần gửi vendor có lý do và ghi chú để quản lý đối chiếu thời gian pause.
+      // Đây chỉ là kiểm tra trải nghiệm; API vẫn kiểm tra lại vì client có thể bị bỏ qua.
+      if (!slaPauseReasonCode || !slaPauseReasonNote.trim()) {
+        toast.error("Vui lòng chọn lý do tạm dừng SLA và nhập ghi chú.");
+        return;
+      }
     }
 
     // [FIX G-01]: Khi nhận thiết bị từ đối tác về (WaitingForVendor -> InProgress),
@@ -218,10 +232,16 @@ export function TicketActionPanel({ ticket }: Props) {
           newStatus === "WaitingForVendor" ? new Date(vendorReturnDate).toISOString() : undefined,
         vendorNote: newStatus === "WaitingForVendor" ? vendorNote.trim() : undefined,
         vendorRepairCost: parsedRepairCost,
+        slaPauseReasonCode:
+          newStatus === "WaitingForVendor" ? slaPauseReasonCode || undefined : undefined,
+        slaPauseReasonNote:
+          newStatus === "WaitingForVendor" ? slaPauseReasonNote.trim() : undefined,
       });
       toast.success("Cập nhật trạng thái thành công!");
       setStatusNote("");
       setVendorRepairCost("");
+      setSlaPauseReasonCode("");
+      setSlaPauseReasonNote("");
       setIsVendorDialogOpen(false);
     } catch (e) {
       toastApiError(e, "Không thể cập nhật trạng thái.");
@@ -248,6 +268,50 @@ export function TicketActionPanel({ ticket }: Props) {
 
   return (
     <div className="space-y-4">
+      {ticket.slaPauses?.some((pause) => pause.reviewStatus === "Pending") && (
+        <Card className="border-amber-300 bg-amber-50/60 dark:bg-amber-950/20">
+          <CardContent className="py-3 text-sm text-amber-900 dark:text-amber-100">
+            Có khoảng chờ vendor đang chờ duyệt. Hạn SLA hiện tại là tạm tính; báo cáo chính thức
+            chỉ tính các khoảng đã duyệt.
+          </CardContent>
+        </Card>
+      )}
+      {(ticket.slaPauses?.length ?? 0) > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm">Lịch sử tạm dừng SLA</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {ticket.slaPauses?.map((pause) => (
+              <div key={pause.id} className="rounded-md border p-2 text-xs space-y-1">
+                <div className="flex flex-wrap justify-between gap-2">
+                  <span className="font-medium">
+                    {pause.reasonCode} ·{" "}
+                    {pause.reviewStatus === "Pending"
+                      ? "Chờ duyệt"
+                      : pause.reviewStatus === "Approved"
+                        ? "Đã duyệt"
+                        : "Từ chối"}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {pause.durationMinutes ?? "Đang chờ"} phút
+                  </span>
+                </div>
+                <p>{pause.reasonNote}</p>
+                <p className="text-muted-foreground">
+                  Yêu cầu bởi {pause.requestedByUserName || `user #${pause.requestedByUserId}`}
+                  {pause.reviewedByUserName
+                    ? ` · ${pause.reviewStatus === "Approved" ? "Duyệt" : "Từ chối bởi"} ${pause.reviewedByUserName}`
+                    : ""}
+                </p>
+                {pause.reviewNote && (
+                  <p className="text-muted-foreground">Ghi chú review: {pause.reviewNote}</p>
+                )}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
       {/* ── ASSIGN (Admin / Manager) ─────────────────────────── */}
       {canAssignTicket && (ticket.status === "Pending" || ticket.status === "Assigned") && (
         <Card className="border-primary/20 bg-primary/5">
@@ -385,21 +449,31 @@ export function TicketActionPanel({ ticket }: Props) {
             )}
 
             <div className="flex flex-wrap gap-2 pt-1">
-              {isAssignedTech &&
-                (ticket.status === "Assigned" || ticket.status === "WaitingForVendor") && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleStatus("InProgress")}
-                    disabled={isWorking}
-                  >
-                    <Play className="h-4 w-4 mr-1 text-blue-500" />
-                    {ticket.status === "WaitingForVendor"
-                      ? "Tiếp tục xử lý (Bỏ tạm dừng SLA)"
-                      : "Bắt đầu xử lý"}
-                  </Button>
-                )}
+              {isAssignedTech && ticket.status === "Assigned" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleStatus("InProgress")}
+                  disabled={isWorking}
+                >
+                  <Play className="h-4 w-4 mr-1 text-blue-500" />
+                  Bắt đầu xử lý
+                </Button>
+              )}
+
+              {(role === "Admin" || role === "Manager") && ticket.status === "WaitingForVendor" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleStatus("InProgress")}
+                  disabled={isWorking}
+                >
+                  <Play className="h-4 w-4 mr-1 text-blue-500" />
+                  Xác nhận vendor trả thiết bị
+                </Button>
+              )}
 
               {isAssignedTech && ticket.status === "InProgress" && (
                 <>
@@ -584,12 +658,49 @@ export function TicketActionPanel({ ticket }: Props) {
               <span>Chuyển thiết bị cho đơn vị ngoài</span>
             </DialogTitle>
             <DialogDescription>
-              Thiết bị sẽ được chuyển cho đối tác sửa chữa, thời gian SLA sẽ được tạm dừng cho đến
-              khi thiết bị được trả về.
+              Ticket sẽ chuyển cho đối tác ngay. Thời gian SLA được cộng tạm khi nhận lại thiết bị
+              và Manager/Admin khác người yêu cầu sẽ duyệt sau.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="sla-pause-reason">
+                Lý do tạm dừng SLA <span className="text-destructive">*</span>
+              </Label>
+              <select
+                id="sla-pause-reason"
+                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
+                value={slaPauseReasonCode}
+                onChange={(e) =>
+                  setSlaPauseReasonCode(e.target.value as TicketSlaPauseReasonCode | "")
+                }
+                disabled={isWorking}
+              >
+                <option value="">-- Chọn lý do --</option>
+                <option value="VendorInspection">Chờ vendor kiểm tra/khảo sát</option>
+                <option value="VendorQuote">Chờ vendor báo giá</option>
+                <option value="VendorParts">Chờ vendor cung cấp linh kiện</option>
+                <option value="VendorRepair">Vendor đang sửa chữa</option>
+                <option value="Other">Lý do khác</option>
+              </select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="sla-pause-note">
+                Ghi chú lý do <span className="text-destructive">*</span>
+              </Label>
+              <Textarea
+                id="sla-pause-note"
+                rows={2}
+                value={slaPauseReasonNote}
+                onChange={(e) => setSlaPauseReasonNote(e.target.value)}
+                maxLength={1000}
+                placeholder="Ví dụ: Vendor đang chờ linh kiện thay thế..."
+                disabled={isWorking}
+              />
+            </div>
+
             <div className="space-y-2">
               <Label className="text-xs font-medium">
                 Đơn vị ngoài (Vendor) <span className="text-destructive">*</span>

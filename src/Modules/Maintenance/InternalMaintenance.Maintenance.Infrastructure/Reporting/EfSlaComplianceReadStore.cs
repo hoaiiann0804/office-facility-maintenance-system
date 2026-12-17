@@ -47,6 +47,11 @@ public sealed class EfSlaComplianceReadStore(AppDbContext db) : ISlaComplianceRe
             tickets = tickets.Where(ticket => ticket.AssignedTechnicianId == query.TechnicianId.Value);
 
         var totalTickets = await tickets.CountAsync(cancellationToken);
+        // Ticket đã đóng pause nhưng còn Pending được báo riêng, chưa đưa vào mẫu số KPI để tránh công bố số tạm.
+        var pendingPauseReviewCount = await tickets.CountAsync(ticket =>
+            db.TicketSlaPauses.Any(pause => pause.MaintenanceTicketId == ticket.Id &&
+                                            pause.ReviewStatus == TicketSlaPauseReviewStatuses.Pending &&
+                                            pause.EndedAtUtc != null), cancellationToken);
 
         // WaitingForVendor vẫn xuất hiện trong báo cáo đang hoạt động dù SLA của nó đang tạm dừng.
         var activeStatuses = TicketWorkflowRules.SlaTrackedStatuses
@@ -54,6 +59,10 @@ public sealed class EfSlaComplianceReadStore(AppDbContext db) : ISlaComplianceRe
             .ToArray();
         var activeCounts = await tickets
             .Where(ticket => activeStatuses.Contains(ticket.Status))
+            .Where(ticket => !db.TicketSlaPauses.Any(pause =>
+                pause.MaintenanceTicketId == ticket.Id &&
+                pause.ReviewStatus == TicketSlaPauseReviewStatuses.Pending &&
+                pause.EndedAtUtc != null))
             .GroupBy(ticket => ticket.SlaStatus)
             .Select(group => new { SlaStatus = group.Key, Count = group.Count() })
             .ToDictionaryAsync(item => item.SlaStatus, item => item.Count, cancellationToken);
@@ -61,6 +70,10 @@ public sealed class EfSlaComplianceReadStore(AppDbContext db) : ISlaComplianceRe
         // Chỉ Resolved/Closed có kết quả Met/Missed cuối cùng mới tham gia mẫu số SLA.
         var completed = tickets.Where(ticket =>
             (ticket.Status == TicketStatuses.Resolved || ticket.Status == TicketStatuses.Closed) &&
+            !db.TicketSlaPauses.Any(pause =>
+                pause.MaintenanceTicketId == ticket.Id &&
+                pause.ReviewStatus == TicketSlaPauseReviewStatuses.Pending &&
+                pause.EndedAtUtc != null) &&
             (ticket.SlaStatus == SlaPolicy.MetSLA || ticket.SlaStatus == SlaPolicy.MissedSLA));
 
         var completedCounts = await completed
@@ -105,6 +118,7 @@ public sealed class EfSlaComplianceReadStore(AppDbContext db) : ISlaComplianceRe
             activeCounts.GetValueOrDefault(SlaPolicy.NearBreach),
             activeCounts.GetValueOrDefault(SlaPolicy.Breached),
             activeCounts.GetValueOrDefault(SlaPolicy.Paused),
+            pendingPauseReviewCount,
             completedCounts.GetValueOrDefault(SlaPolicy.MetSLA),
             completedCounts.GetValueOrDefault(SlaPolicy.MissedSLA),
             priorityRows,

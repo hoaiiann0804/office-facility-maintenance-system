@@ -25,6 +25,7 @@ public class SlaComplianceReportResponse
     public int NearBreachCount { get; set; }
     public int BreachedActiveCount { get; set; }
     public int PausedCount { get; set; }
+    public int PendingPauseReviewCount { get; set; }
     public int MetSlaCount { get; set; }
     public int MissedSlaCount { get; set; }
     public double OverallComplianceRate { get; set; }

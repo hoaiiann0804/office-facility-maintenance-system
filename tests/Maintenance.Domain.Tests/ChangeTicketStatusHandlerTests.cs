@@ -69,7 +69,7 @@ public class ChangeTicketStatusHandlerTests
         var handler = CreateHandler(store, gateway);
 
         var result = await handler.Handle(
-            Command(actorUserId: 7, role: UserRoles.Technician, newStatus: TicketStatuses.InProgress),
+            Command(actorUserId: 99, role: UserRoles.Manager, newStatus: TicketStatuses.InProgress),
             CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -81,6 +81,32 @@ public class ChangeTicketStatusHandlerTests
         Assert.Single(gateway.StatusChanges);
         Assert.Equal(EquipmentStatuses.UnderMaintenance, gateway.StatusChanges[0].Status);
         Assert.Equal(1, store.SaveCount);
+    }
+
+    [Fact]
+    public async Task Assigned_technician_cannot_close_vendor_pause_for_independent_review()
+    {
+        var ticket = CreateInProgressTicket();
+        ticket.SendToVendor(DateTime.UtcNow.AddMinutes(-15));
+        var store = new FakeStore(ticket)
+        {
+            OpenVendorLog = new TicketVendorLog
+            {
+                MaintenanceTicketId = ticket.Id,
+                VendorId = 2,
+                DispatchedAt = DateTime.UtcNow.AddMinutes(-15),
+                EstimatedReturnDate = DateTime.UtcNow.Date.AddDays(1)
+            }
+        };
+        var handler = CreateHandler(store, new FakeEquipmentGateway());
+
+        var result = await handler.Handle(
+            Command(actorUserId: 7, role: UserRoles.Technician, newStatus: TicketStatuses.InProgress),
+            CancellationToken.None);
+
+        Assert.Equal(TicketStatusChangeError.Forbidden, result.Error);
+        Assert.Equal(TicketStatuses.WaitingForVendor, ticket.Status);
+        Assert.Equal(0, store.SaveCount);
     }
 
     [Fact]
@@ -120,6 +146,53 @@ public class ChangeTicketStatusHandlerTests
         Assert.Equal(TicketStatuses.InProgress, ticket.Status);
         Assert.Equal(0, store.SaveCount);
         Assert.Null(store.History);
+    }
+
+    [Fact]
+    public async Task Sending_to_vendor_requires_a_reason_and_records_pause_with_status_change()
+    {
+        var ticket = CreateInProgressTicket();
+        var store = new FakeStore(ticket);
+        var handler = CreateHandler(store, new FakeEquipmentGateway());
+        var command = Command(actorUserId: 7, role: UserRoles.Technician,
+            newStatus: TicketStatuses.WaitingForVendor) with
+        {
+            VendorId = 42,
+            VendorEstimatedReturnDate = DateTime.UtcNow.Date.AddDays(1),
+            SlaPauseReasonCode = TicketSlaPauseReasons.VendorRepair,
+            SlaPauseReasonNote = "Vendor đang thay cụm nguồn."
+        };
+
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(TicketStatuses.WaitingForVendor, ticket.Status);
+        Assert.Single(store.SlaPauses);
+        Assert.Equal(TicketSlaPauseReviewStatuses.Pending, store.SlaPauses[0].ReviewStatus);
+        Assert.Equal(1, store.SaveCount);
+    }
+
+    [Fact]
+    public async Task Invalid_vendor_pause_reason_does_not_change_ticket_or_save()
+    {
+        var ticket = CreateInProgressTicket();
+        var store = new FakeStore(ticket);
+        var handler = CreateHandler(store, new FakeEquipmentGateway());
+        var command = Command(actorUserId: 7, role: UserRoles.Technician,
+            newStatus: TicketStatuses.WaitingForVendor) with
+        {
+            VendorId = 42,
+            VendorEstimatedReturnDate = DateTime.UtcNow.Date.AddDays(1),
+            SlaPauseReasonCode = "Unrecognized",
+            SlaPauseReasonNote = "Some reason"
+        };
+
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        Assert.Equal(TicketStatusChangeError.InvalidRequest, result.Error);
+        Assert.Equal(TicketStatuses.InProgress, ticket.Status);
+        Assert.Empty(store.SlaPauses);
+        Assert.Equal(0, store.SaveCount);
     }
 
     private static MaintenanceTicket CreateInProgressTicket()
@@ -174,6 +247,9 @@ public class ChangeTicketStatusHandlerTests
         public int SaveCount { get; private set; }
         public TicketStatusHistory? History { get; private set; }
         public TicketVendorLog? OpenVendorLog { get; init; }
+        public TicketSlaPause? OpenSlaPause { get; set; }
+        public List<TicketSlaPause> SlaPauses { get; } = [];
+        public List<TicketVendorLog> VendorLogs { get; } = [];
 
         public Task<MaintenanceTicket?> GetForStatusChangeAsync(int ticketId, CancellationToken cancellationToken) =>
             Task.FromResult<MaintenanceTicket?>(ticketId == ticket.Id ? ticket : null);
@@ -181,7 +257,16 @@ public class ChangeTicketStatusHandlerTests
         public Task<TicketVendorLog?> GetOpenVendorLogAsync(int ticketId, CancellationToken cancellationToken) =>
             Task.FromResult(OpenVendorLog);
 
-        public void AddVendorLog(TicketVendorLog vendorLog) => throw new InvalidOperationException("Not expected in this test.");
+        public Task<TicketSlaPause?> GetOpenSlaPauseAsync(int ticketId, CancellationToken cancellationToken) =>
+            Task.FromResult(OpenSlaPause);
+
+        public void AddVendorLog(TicketVendorLog vendorLog) => VendorLogs.Add(vendorLog);
+
+        public void AddSlaPause(TicketSlaPause pause)
+        {
+            SlaPauses.Add(pause);
+            OpenSlaPause = pause;
+        }
 
         public void AddStatusHistory(TicketStatusHistory history) => History = history;
 

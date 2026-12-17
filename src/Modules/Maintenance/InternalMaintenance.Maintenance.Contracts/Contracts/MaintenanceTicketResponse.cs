@@ -30,5 +30,6 @@ public class MaintenanceTicketResponse
     public string? SlaStatus { get; set; }
     public DateTime? SlaPausedAt { get; set; }
     public int TotalSlaPausedMinutes { get; set; }
+    public int ApprovedSlaPausedMinutes { get; set; }
     public List<TicketVendorLogResponse> VendorLogs { get; set; } = new();
 }

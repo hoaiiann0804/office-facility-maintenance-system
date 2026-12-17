@@ -13,6 +13,8 @@ import type {
   TicketSavedViewRequest,
   UpdateTicketRequest,
   TicketStatusHistoryResponse,
+  PendingTicketSlaPauseReview,
+  TicketSlaPause,
 } from "../../entities/ticket/model/types";
 
 export async function getTickets(query: TicketQuery = {}) {
@@ -45,19 +47,43 @@ export async function getTicketById(id: number) {
 }
 
 export async function getTicketDetailById(id: number) {
-  const [ticket, comments, history] = await Promise.all([
+  const [ticket, comments, history, slaPauses] = await Promise.all([
     getTicketById(id),
     getTicketComments(id),
     getTicketHistory(id),
+    getTicketSlaPauses(id),
   ]);
 
   const detail: MaintenanceTicketDetail = {
     ...ticket,
     comments,
     history,
+    slaPauses,
   };
 
   return detail;
+}
+
+export async function getTicketSlaPauses(ticketId: number) {
+  const { data } = await http.get<TicketSlaPause[]>(`/tickets/${ticketId}/sla-pauses`);
+  return data;
+}
+
+export async function getPendingTicketSlaPauseReviews() {
+  const { data } = await http.get<PendingTicketSlaPauseReview[]>("/tickets/sla-pauses/pending");
+  return data;
+}
+
+export async function reviewTicketSlaPause(
+  pauseId: number,
+  decision: "Approved" | "Rejected",
+  reviewNote?: string,
+) {
+  const { data } = await http.post(`/tickets/sla-pauses/${pauseId}/review`, {
+    decision,
+    reviewNote,
+  });
+  return data;
 }
 
 export async function createTicket(payload: {

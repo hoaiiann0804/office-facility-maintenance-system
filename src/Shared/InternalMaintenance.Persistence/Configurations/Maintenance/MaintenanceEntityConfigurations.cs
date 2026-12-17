@@ -20,6 +20,7 @@ public sealed class MaintenanceTicketConfiguration : IEntityTypeConfiguration<Ma
             table.HasCheckConstraint("CK_MaintenanceTickets_Priority", "[Priority] IN ('Low', 'Medium', 'High', 'Critical')");
             table.HasCheckConstraint("CK_MaintenanceTickets_Status", "[Status] IN ('Pending', 'Assigned', 'InProgress', 'Resolved', 'Closed', 'Cancelled', 'WaitingForVendor')");
             table.HasCheckConstraint("CK_MaintenanceTickets_SlaPausedMinutes", "[TotalSlaPausedMinutes] >= 0");
+            table.HasCheckConstraint("CK_MaintenanceTickets_ApprovedSlaPausedMinutes", "[ApprovedSlaPausedMinutes] >= 0 AND [ApprovedSlaPausedMinutes] <= [TotalSlaPausedMinutes]");
         });
         builder.HasIndex(ticket => new { ticket.DueAt, ticket.Status })
             .HasDatabaseName("IX_MaintenanceTickets_SlaDueAt_Status")
@@ -60,6 +61,44 @@ public sealed class TicketVendorLogConfiguration : IEntityTypeConfiguration<Tick
         {
             table.HasCheckConstraint("CK_TicketVendorLogs_PausedMinutes", "[PausedMinutes] >= 0");
             table.HasCheckConstraint("CK_TicketVendorLogs_RepairCost", "[RepairCost] IS NULL OR [RepairCost] >= 0");
+        });
+    }
+}
+
+public sealed class TicketSlaPauseConfiguration : IEntityTypeConfiguration<TicketSlaPause>
+{
+    public void Configure(EntityTypeBuilder<TicketSlaPause> builder)
+    {
+        builder.HasKey(pause => pause.Id);
+        builder.Property(pause => pause.ReasonCode).HasMaxLength(40).IsRequired();
+        builder.Property(pause => pause.ReasonNote).HasMaxLength(1000).IsRequired();
+        builder.Property(pause => pause.ReviewStatus).HasMaxLength(20).IsRequired();
+        builder.Property(pause => pause.ReviewNote).HasMaxLength(1000);
+        builder.Property(pause => pause.RowVersion).IsRowVersion();
+        builder.HasOne(pause => pause.MaintenanceTicket)
+            .WithMany(ticket => ticket.SlaPauses)
+            .HasForeignKey(pause => pause.MaintenanceTicketId)
+            .OnDelete(DeleteBehavior.Cascade);
+        // Chỉ một lần pause đang mở cho một ticket; SQL Server sẽ bảo vệ cả request đồng thời.
+        builder.HasIndex(pause => pause.MaintenanceTicketId)
+            .HasDatabaseName("IX_TicketSlaPauses_OneOpenPerTicket")
+            .IsUnique()
+            .HasFilter("[EndedAtUtc] IS NULL");
+        builder.HasIndex(pause => new { pause.ReviewStatus, pause.EndedAtUtc })
+            .HasDatabaseName("IX_TicketSlaPauses_ReviewQueue");
+        builder.HasIndex(pause => new { pause.MaintenanceTicketId, pause.StartedAtUtc })
+            .HasDatabaseName("IX_TicketSlaPauses_TicketTimeline");
+        builder.ToTable(table =>
+        {
+            table.HasCheckConstraint(
+                "CK_TicketSlaPauses_ReasonCode",
+                "[ReasonCode] IN ('VendorInspection', 'VendorQuote', 'VendorParts', 'VendorRepair', 'Other')");
+            table.HasCheckConstraint("CK_TicketSlaPauses_ReasonNote", "LEN(LTRIM(RTRIM([ReasonNote]))) > 0");
+            table.HasCheckConstraint("CK_TicketSlaPauses_RejectionNote", "[ReviewStatus] <> 'Rejected' OR ([ReviewNote] IS NOT NULL AND LEN(LTRIM(RTRIM([ReviewNote]))) > 0)");
+            table.HasCheckConstraint("CK_TicketSlaPauses_EndDurationPair", "([EndedAtUtc] IS NULL AND [DurationMinutes] IS NULL) OR ([EndedAtUtc] IS NOT NULL AND [DurationMinutes] IS NOT NULL)");
+            table.HasCheckConstraint("CK_TicketSlaPauses_DurationMinutes", "[DurationMinutes] IS NULL OR [DurationMinutes] >= 0");
+            table.HasCheckConstraint("CK_TicketSlaPauses_TimeRange", "[EndedAtUtc] IS NULL OR [EndedAtUtc] >= [StartedAtUtc]");
+            table.HasCheckConstraint("CK_TicketSlaPauses_ReviewState", "([ReviewStatus] = 'Pending' AND [ReviewedByUserId] IS NULL AND [ReviewedAtUtc] IS NULL) OR ([ReviewStatus] IN ('Approved', 'Rejected') AND [ReviewedByUserId] IS NOT NULL AND [ReviewedAtUtc] IS NOT NULL)");
         });
     }
 }
