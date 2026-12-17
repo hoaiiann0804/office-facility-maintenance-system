@@ -42,15 +42,22 @@ public sealed class EfMaintenanceCostReadStore(AppDbContext db) : IMaintenanceCo
         if (query.DepartmentId.HasValue)
             logs = FilterByDepartment(logs, query.DepartmentId.Value);
 
-        var totalCost = await logs.SumAsync(log => log.RepairCost ?? 0m, cancellationToken);
+        // Hóa đơn chờ không phải chi phí 0: chỉ cộng khoản đã xác nhận và khoản miễn phí đã chốt.
+        var costedLogs = logs.Where(log => log.CostStatus == TicketVendorCostStatuses.Confirmed ||
+                                           log.CostStatus == TicketVendorCostStatuses.NoCharge);
+        var totalCost = await costedLogs.SumAsync(log => log.RepairCost ?? 0m, cancellationToken);
         var totalDispatches = await logs.CountAsync(cancellationToken);
-        var distinctTickets = await logs.Select(log => log.MaintenanceTicketId)
+        var costedTickets = await costedLogs.Select(log => log.MaintenanceTicketId)
             .Distinct()
             .CountAsync(cancellationToken);
+        var pendingInvoiceCount = await logs.CountAsync(
+            log => log.CostStatus == TicketVendorCostStatuses.PendingInvoice, cancellationToken);
+        var noChargeCount = await logs.CountAsync(
+            log => log.CostStatus == TicketVendorCostStatuses.NoCharge, cancellationToken);
 
         var monthStart = new DateTime(query.NowUtc.Year, query.NowUtc.Month, 1, 0, 0, 0, DateTimeKind.Utc);
         var firstMonth = monthStart.AddMonths(-5);
-        var monthlyLogs = logs.Where(log => log.DispatchedAt >= firstMonth && log.DispatchedAt < monthStart.AddMonths(1));
+        var monthlyLogs = costedLogs.Where(log => log.DispatchedAt >= firstMonth && log.DispatchedAt < monthStart.AddMonths(1));
 
         var monthlyCosts = await monthlyLogs
             .GroupBy(log => new { log.DispatchedAt.Year, log.DispatchedAt.Month })
@@ -78,7 +85,10 @@ public sealed class EfMaintenanceCostReadStore(AppDbContext db) : IMaintenanceCo
         var vendorRows = await logs.GroupBy(log => log.VendorId)
             .Select(group => new VendorMaintenanceCostReadRow(
                 group.Key,
-                group.Sum(log => log.RepairCost ?? 0m),
+                group.Sum(log => (log.CostStatus == TicketVendorCostStatuses.Confirmed ||
+                                  log.CostStatus == TicketVendorCostStatuses.NoCharge)
+                    ? log.RepairCost ?? 0m
+                    : 0m),
                 group.Count()))
             .ToListAsync(cancellationToken);
 
@@ -99,7 +109,7 @@ public sealed class EfMaintenanceCostReadStore(AppDbContext db) : IMaintenanceCo
         }
 
         var equipmentRows = await (
-                from log in logs
+                from log in costedLogs
                 join ticket in db.MaintenanceTickets.AsNoTracking() on log.MaintenanceTicketId equals ticket.Id
                 join asset in equipment on ticket.EquipmentId equals asset.Id
                 join department in db.Departments.AsNoTracking()
@@ -132,7 +142,7 @@ public sealed class EfMaintenanceCostReadStore(AppDbContext db) : IMaintenanceCo
         // LƯU Ý EF Core: KHÔNG được join tiếp lên `IGrouping` thô (group ... into g; join ... on g.Key)
         // vì SQL không có khái niệm "nhóm chưa tổng hợp" để JOIN -> lỗi "could not be translated".
         var departmentAggregates =
-            from log in logs
+            from log in costedLogs
             join ticket in db.MaintenanceTickets.AsNoTracking() on log.MaintenanceTicketId equals ticket.Id
             join asset in db.Equipment.AsNoTracking() on ticket.EquipmentId equals asset.Id
             group new { log.RepairCost, TicketId = ticket.Id } by groupIntoManagerDepartment
@@ -161,7 +171,9 @@ public sealed class EfMaintenanceCostReadStore(AppDbContext db) : IMaintenanceCo
         return new MaintenanceCostReadResult(
             totalCost,
             totalDispatches,
-            distinctTickets,
+            costedTickets,
+            pendingInvoiceCount,
+            noChargeCount,
             monthlyRows,
             vendorRows,
             equipmentRows,

@@ -15,6 +15,7 @@ import type {
   TicketStatusHistoryResponse,
   PendingTicketSlaPauseReview,
   TicketSlaPause,
+  TicketVendorCostStatus,
 } from "../../entities/ticket/model/types";
 
 export async function getTickets(query: TicketQuery = {}) {
@@ -84,6 +85,30 @@ export async function reviewTicketSlaPause(
     reviewNote,
   });
   return data;
+}
+
+export async function updateTicketVendorCost(
+  vendorLogId: number,
+  payload: {
+    costStatus: Exclude<TicketVendorCostStatus, "AwaitingReturn">;
+    repairCost?: number | null;
+    note?: string;
+  },
+) {
+  const { data } = await http.patch(`/tickets/vendor-logs/${vendorLogId}/cost`, payload);
+  return data;
+}
+
+export async function getTicketVendorCostHistory(vendorLogId: number) {
+  const { data } = await http.get(`/tickets/vendor-logs/${vendorLogId}/cost-history`);
+  return data as Array<{
+    id: number;
+    costStatus: Exclude<TicketVendorCostStatus, "AwaitingReturn">;
+    repairCost: number | null;
+    note: string | null;
+    changedByUserName: string;
+    changedAtUtc: string;
+  }>;
 }
 
 export async function createTicket(payload: {

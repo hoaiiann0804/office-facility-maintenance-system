@@ -11,3 +11,21 @@ public class ResendOptions
     public string? FallbackManagerEmail { get; set; } = "manager@shopmini.io.vn";
     public string? FallbackTechnicianEmail { get; set; } = "technician@shopmini.io.vn";
 }
+
+public sealed class EmailDeliveryOptions
+{
+    public const string SectionName = "EmailDelivery";
+    public string Provider { get; set; } = "Resend";
+}
+
+public sealed class SmtpOptions
+{
+    public const string SectionName = "Smtp";
+    public string? Host { get; set; }
+    public int Port { get; set; } = 587;
+    public string? Username { get; set; }
+    public string? Password { get; set; }
+    public string? FromAddress { get; set; }
+    public string FromName { get; set; } = "Maintenance System";
+    public bool EnableSsl { get; set; } = true;
+}

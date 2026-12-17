@@ -109,25 +109,26 @@ public sealed class EquipmentOccupancyIndexTests
         db.MaintenanceTickets.Add(ticket);
         await db.SaveChangesAsync();
 
+        TicketVendorLog VendorLog(int vendorId, DateTime dispatchedAt, string status, decimal? cost)
+        {
+            var log = new TicketVendorLog
+            {
+                MaintenanceTicketId = ticket.Id,
+                VendorId = vendorId,
+                DepartmentIdAtDispatch = department.Id,
+                DispatchedAt = dispatchedAt,
+                EstimatedReturnDate = now.AddDays(1),
+                ActualReturnDate = dispatchedAt.AddMinutes(30)
+            };
+            log.RecordCostDecision(status, cost, null, user.Id, now);
+            return log;
+        }
+
         db.TicketVendorLogs.AddRange(
-            new TicketVendorLog
-            {
-                MaintenanceTicketId = ticket.Id,
-                VendorId = 9001,
-                DepartmentIdAtDispatch = department.Id,
-                DispatchedAt = now.AddHours(-2),
-                EstimatedReturnDate = now.AddDays(1),
-                RepairCost = 100m
-            },
-            new TicketVendorLog
-            {
-                MaintenanceTicketId = ticket.Id,
-                VendorId = 9001,
-                DepartmentIdAtDispatch = department.Id,
-                DispatchedAt = now.AddHours(-1),
-                EstimatedReturnDate = now.AddDays(1),
-                RepairCost = 50m
-            });
+            VendorLog(9001, now.AddHours(-2), TicketVendorCostStatuses.Confirmed, 100m),
+            VendorLog(9001, now.AddHours(-1), TicketVendorCostStatuses.Confirmed, 50m),
+            VendorLog(9002, now.AddMinutes(-20), TicketVendorCostStatuses.PendingInvoice, null),
+            VendorLog(9002, now.AddMinutes(-15), TicketVendorCostStatuses.NoCharge, 0m));
         await db.SaveChangesAsync();
 
         var reportService = new MaintenanceCostReportService(
@@ -142,7 +143,10 @@ public sealed class EquipmentOccupancyIndexTests
 
         // Hai log cùng ticket phải cộng đủ chi phí/lượt gửi nhưng chỉ tính một ticket ở trung bình, tháng và top thiết bị.
         Assert.Equal(150m, report.TotalMaintenanceCost);
-        Assert.Equal(2, report.TotalVendorDispatches);
+        Assert.Equal(4, report.TotalVendorDispatches);
+        Assert.Equal(1, report.PendingInvoiceCount);
+        Assert.Equal(1, report.NoChargeCount);
+        Assert.Equal(1, report.ConfirmedCostCount);
         Assert.Equal(150m, report.AvgCostPerTicket);
         var currentMonth = report.MonthlyCosts.Single(item => item.Month == now.ToString("MM/yyyy"));
         Assert.Equal(150m, currentMonth.TotalCost);

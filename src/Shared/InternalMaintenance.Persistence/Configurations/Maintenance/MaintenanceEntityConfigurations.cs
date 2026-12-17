@@ -56,11 +56,47 @@ public sealed class TicketVendorLogConfiguration : IEntityTypeConfiguration<Tick
     {
         builder.HasIndex(log => log.VendorId).HasDatabaseName("IX_TicketVendorLogs_VendorId");
         builder.Property(log => log.RepairCost).HasColumnType("decimal(18,2)");
+        builder.Property(log => log.CostStatus).HasMaxLength(24).IsRequired();
+        builder.Property(log => log.CostNote).HasMaxLength(1000);
+        builder.Property(log => log.RowVersion).IsRowVersion();
         builder.Property(log => log.Note).HasMaxLength(1000);
         builder.ToTable(table =>
         {
             table.HasCheckConstraint("CK_TicketVendorLogs_PausedMinutes", "[PausedMinutes] >= 0");
             table.HasCheckConstraint("CK_TicketVendorLogs_RepairCost", "[RepairCost] IS NULL OR [RepairCost] >= 0");
+            table.HasCheckConstraint(
+                "CK_TicketVendorLogs_CostDecision",
+                "([CostStatus] = 'AwaitingReturn' AND [ActualReturnDate] IS NULL AND [RepairCost] IS NULL) OR " +
+                "([CostStatus] = 'PendingInvoice' AND [ActualReturnDate] IS NOT NULL AND [RepairCost] IS NULL) OR " +
+                "([CostStatus] = 'Confirmed' AND [ActualReturnDate] IS NOT NULL AND [RepairCost] > 0) OR " +
+                "([CostStatus] = 'NoCharge' AND [ActualReturnDate] IS NOT NULL AND [RepairCost] = 0)");
+        });
+    }
+}
+
+public sealed class TicketVendorCostHistoryConfiguration : IEntityTypeConfiguration<TicketVendorCostHistory>
+{
+    public void Configure(EntityTypeBuilder<TicketVendorCostHistory> builder)
+    {
+        builder.HasKey(history => history.Id);
+        builder.Property(history => history.CostStatus).HasMaxLength(24).IsRequired();
+        builder.Property(history => history.RepairCost).HasColumnType("decimal(18,2)");
+        builder.Property(history => history.Note).HasMaxLength(1000);
+        builder.HasIndex(history => new { history.TicketVendorLogId, history.ChangedAtUtc });
+        builder.HasOne(history => history.TicketVendorLog)
+            .WithMany(log => log.CostHistory)
+            .HasForeignKey(history => history.TicketVendorLogId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.ToTable(table =>
+        {
+            table.HasCheckConstraint(
+                "CK_TicketVendorCostHistories_CostStatus",
+                "[CostStatus] IN ('PendingInvoice', 'Confirmed', 'NoCharge')");
+            table.HasCheckConstraint(
+                "CK_TicketVendorCostHistories_CostAmount",
+                "([CostStatus] = 'PendingInvoice' AND [RepairCost] IS NULL) OR " +
+                "([CostStatus] = 'Confirmed' AND [RepairCost] > 0) OR " +
+                "([CostStatus] = 'NoCharge' AND [RepairCost] = 0)");
         });
     }
 }

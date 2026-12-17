@@ -5,6 +5,7 @@ export type TicketStatus =
 export type TicketPriority = "Low" | "Medium" | "High" | "Critical";
 export type EquipmentStatus = "Active" | "Inactive" | "UnderMaintenance" | "Retired";
 export type SlaStatus = "InSLA" | "NearBreach" | "Breached" | "MetSLA" | "MissedSLA" | "Paused";
+export type TicketVendorCostStatus = "AwaitingReturn" | "PendingInvoice" | "Confirmed" | "NoCharge";
 
 export interface MaintenanceTicket {
   id: number;
@@ -48,7 +49,11 @@ export interface TicketVendorLog {
   estimatedReturnDate: string;
   actualReturnDate?: string | null;
   pausedMinutes: number;
+  costStatus: TicketVendorCostStatus;
   repairCost?: number | null;
+  costNote?: string | null;
+  costUpdatedByUserId?: number | null;
+  costUpdatedAtUtc?: string | null;
   note?: string | null;
   createdAt: string;
 }
@@ -176,8 +181,9 @@ export interface ChangeTicketStatusRequest {
   vendorId?: number;
   vendorEstimatedReturnDate?: string;
   vendorNote?: string;
-  // [FIX G-01]: Chi phí sửa chữa thực tế của đối tác khi nhận lại thiết bị từ Vendor.
+  vendorCostStatus?: Exclude<TicketVendorCostStatus, "AwaitingReturn">;
   vendorRepairCost?: number | null;
+  vendorCostNote?: string;
   slaPauseReasonCode?: TicketSlaPauseReasonCode;
   slaPauseReasonNote?: string;
 }

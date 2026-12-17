@@ -91,6 +91,14 @@ public sealed class ChangeTicketStatusHandler(
              !string.IsNullOrWhiteSpace(command.SlaPauseReasonNote)))
             return Invalid("SLA pause reason is only accepted when moving the ticket to WaitingForVendor");
 
+        var isVendorReturn = ticket.Status == TicketStatuses.WaitingForVendor &&
+                             newStatus == TicketStatuses.InProgress;
+        if (!isVendorReturn &&
+            (!string.IsNullOrWhiteSpace(command.VendorCostStatus) ||
+             command.VendorRepairCost.HasValue ||
+             !string.IsNullOrWhiteSpace(command.VendorCostNote)))
+            return Invalid("Vendor cost details are only accepted when confirming a vendor return");
+
         var cancellationReason = string.IsNullOrWhiteSpace(command.CancellationReason)
             ? command.Note
             : command.CancellationReason;
@@ -159,16 +167,14 @@ public sealed class ChangeTicketStatusHandler(
 
         if (oldStatus == TicketStatuses.WaitingForVendor && newStatus == TicketStatuses.InProgress)
         {
-            // [FIX G-01]: Kiểm tra không cho phép nhập chi phí sửa chữa âm và lưu RepairCost vào TicketVendorLog
-            // để Báo cáo Chi phí Bảo dưỡng (Maintenance Cost Report) và file Excel có dữ liệu thực tế.
-            if (command.VendorRepairCost.HasValue && command.VendorRepairCost.Value < 0)
-                return Invalid("Vendor repair cost cannot be negative");
-
             var activeLog = await store.GetOpenVendorLogAsync(ticket.Id, cancellationToken);
             var activePause = await store.GetOpenSlaPauseAsync(ticket.Id, cancellationToken);
             var pausedMinutes = activePause?.Close(changedAt) ?? 0;
             if (activeLog is not null)
             {
+                if (string.IsNullOrWhiteSpace(command.VendorCostStatus))
+                    return Invalid("A vendor cost outcome is required when confirming the vendor return");
+
                 activeLog.ActualReturnDate = changedAt;
                 // Ledger là nguồn tính phút pause mới; log vendor giữ cùng con số để báo cáo không lệch.
                 activeLog.PausedMinutes = activePause is null
@@ -176,9 +182,28 @@ public sealed class ChangeTicketStatusHandler(
                         (changedAt - activeLog.DispatchedAt).TotalMinutes,
                         MidpointRounding.AwayFromZero))
                     : pausedMinutes;
-                activeLog.RepairCost = command.VendorRepairCost;
+                try
+                {
+                    // Admin/Manager đối chiếu hóa đơn lúc nhận máy; nếu hóa đơn chưa tới thì ghi PendingInvoice,
+                    // không giả định chi phí bằng 0. Quyết định này được lưu cùng lần đóng vendor log.
+                    activeLog.RecordCostDecision(
+                        command.VendorCostStatus,
+                        command.VendorRepairCost,
+                        command.VendorCostNote,
+                        command.ActorUserId,
+                        changedAt);
+                }
+                catch (ArgumentException exception)
+                {
+                    return Invalid(exception.Message);
+                }
                 if (activePause is null)
                     pausedMinutes = activeLog.PausedMinutes;
+            }
+            else if (!string.IsNullOrWhiteSpace(command.VendorCostStatus) || command.VendorRepairCost.HasValue ||
+                     !string.IsNullOrWhiteSpace(command.VendorCostNote))
+            {
+                return Invalid("There is no open vendor record to attach cost details to");
             }
 
             ticket.ReturnFromVendor(changedAt, pausedMinutes);

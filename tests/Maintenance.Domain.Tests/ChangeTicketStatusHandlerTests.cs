@@ -69,7 +69,10 @@ public class ChangeTicketStatusHandlerTests
         var handler = CreateHandler(store, gateway);
 
         var result = await handler.Handle(
-            Command(actorUserId: 99, role: UserRoles.Manager, newStatus: TicketStatuses.InProgress),
+            Command(actorUserId: 99, role: UserRoles.Manager, newStatus: TicketStatuses.InProgress) with
+            {
+                VendorCostStatus = TicketVendorCostStatuses.PendingInvoice
+            },
             CancellationToken.None);
 
         Assert.True(result.IsSuccess);

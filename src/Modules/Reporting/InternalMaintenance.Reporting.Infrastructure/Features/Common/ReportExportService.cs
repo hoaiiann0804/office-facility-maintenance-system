@@ -205,23 +205,30 @@ public class ReportExportService
         cellAvgCost.Value = (double)costReport.AvgCostPerTicket;
         cellAvgCost.Style.NumberFormat.Format = "#,##0 ₫";
 
-        wsCost.Range("A4:A6").Style.Font.Bold = true;
+        wsCost.Cell("A7").Value = "Khoản chờ hóa đơn (chưa cộng vào tổng):";
+        wsCost.Cell("B7").Value = costReport.PendingInvoiceCount;
+        wsCost.Cell("A8").Value = "Trường hợp bảo hành / không thu phí:";
+        wsCost.Cell("B8").Value = costReport.NoChargeCount;
+        wsCost.Cell("A9").Value = "Ticket đã chốt chi phí:";
+        wsCost.Cell("B9").Value = costReport.ConfirmedCostCount;
+
+        wsCost.Range("A4:A9").Style.Font.Bold = true;
 
         // Department Costs Table
-        wsCost.Cell("A8").Value = "Chi Phí Phân Bổ Theo Phòng Ban:";
-        wsCost.Cell("A8").Style.Font.Bold = true;
+        wsCost.Cell("A11").Value = "Chi Phí Phân Bổ Theo Phòng Ban:";
+        wsCost.Cell("A11").Style.Font.Bold = true;
 
         var headersDeptCost = new[] { "Phòng Ban", "Số Ticket", "Tổng Chi Phí (VNĐ)" };
         for (int i = 0; i < headersDeptCost.Length; i++)
         {
-            var cell = wsCost.Cell(9, i + 1);
+            var cell = wsCost.Cell(12, i + 1);
             cell.Value = headersDeptCost[i];
             cell.Style.Font.Bold = true;
             cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#7C3AED");
             cell.Style.Font.FontColor = XLColor.White;
         }
 
-        int rowC = 10;
+        int rowC = 13;
         foreach (var d in costReport.DepartmentCosts)
         {
             wsCost.Cell(rowC, 1).Value = d.DepartmentName;

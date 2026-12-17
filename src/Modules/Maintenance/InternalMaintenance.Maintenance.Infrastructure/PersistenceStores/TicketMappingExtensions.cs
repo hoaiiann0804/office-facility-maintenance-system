@@ -61,7 +61,11 @@ public static class TicketMappingExtensions
                 EstimatedReturnDate = vl.EstimatedReturnDate,
                 ActualReturnDate = vl.ActualReturnDate,
                 PausedMinutes = vl.PausedMinutes,
+                CostStatus = vl.CostStatus,
                 RepairCost = vl.RepairCost,
+                CostNote = vl.CostNote,
+                CostUpdatedByUserId = vl.CostUpdatedByUserId,
+                CostUpdatedAtUtc = vl.CostUpdatedAtUtc,
                 Note = vl.Note,
                 CreatedAt = vl.CreatedAt
             }).ToList()

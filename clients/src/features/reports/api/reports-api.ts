@@ -86,6 +86,9 @@ export interface CostlyEquipmentItem {
 export interface MaintenanceCostResponse {
   totalMaintenanceCost: number;
   totalVendorDispatches: number;
+  pendingInvoiceCount: number;
+  noChargeCount: number;
+  confirmedCostCount: number;
   avgCostPerTicket: number;
   monthlyCosts: MonthlyCostItem[];
   departmentCosts: DepartmentCostItem[];
