@@ -108,8 +108,13 @@ public sealed class GetMaintenanceCostReportHandler(
         {
             TotalMaintenanceCost = data.TotalCost,
             TotalVendorDispatches = data.TotalDispatches,
-            AvgCostPerTicket = data.DistinctTicketCount > 0
-                ? data.TotalCost / data.DistinctTicketCount
+            PendingInvoiceCount = data.PendingInvoiceCount,
+            NoChargeCount = data.NoChargeCount,
+            ConfirmedCostCount = data.CostedTicketCount,
+            // Bình quân chỉ chia trên ticket đã có quyết định chi phí, gồm cả trường hợp miễn phí;
+            // hóa đơn đang chờ không được xem như 0 vì sẽ làm sai lệch KPI.
+            AvgCostPerTicket = data.CostedTicketCount > 0
+                ? data.TotalCost / data.CostedTicketCount
                 : 0,
             MonthlyCosts = monthlyCosts,
             DepartmentCosts = departmentCosts,

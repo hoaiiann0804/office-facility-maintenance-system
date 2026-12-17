@@ -159,7 +159,7 @@ public static class SeedData
         inProgressTicket.Assign(techUser.Id, null);
         inProgressTicket.Start(now.AddMinutes(-40));
 
-        // 5. Ticket đang WaitingForVendor (Paused SLA) -> Để Nhà tuyển dụng thấy "Tạm dừng SLA" và nhập RepairCost
+        // 5. Ticket đang WaitingForVendor (Paused SLA) -> Để người demo thấy luồng chờ vendor trả máy và SLA pause.
         var waitingVendorTicket = MaintenanceTicket.Create(
             "TICKET-PROD-005",
             "Máy lạnh phòng Server báo lỗi cảm biến gas U4",
@@ -180,8 +180,10 @@ public static class SeedData
             waitingVendorTicket);
         await context.SaveChangesAsync();
 
-        // Thêm nhật ký Vendor (kèm RepairCost) cho các ticket đã gửi đối tác
-        context.TicketVendorLogs.AddRange(
+        // Tạo log vendor mẫu. Các quyết định chi phí mẫu được ghi qua domain method để trạng thái,
+        // số tiền và lịch sử người xác nhận luôn nhất quán như một thao tác nghiệp vụ thật trên demo.
+        var vendorLogs = new List<TicketVendorLog>
+        {
             new TicketVendorLog
             {
                 MaintenanceTicketId = closedMetTicket.Id,
@@ -220,7 +222,18 @@ public static class SeedData
                 PausedMinutes = 0,
                 RepairCost = null,
                 Note = "Chờ kỹ thuật viên hãng Daikin mang bo cảm biến tới thay"
-            });
+            }
+        };
+        foreach (var returnedLog in vendorLogs.Where(log => log.ActualReturnDate.HasValue))
+        {
+            returnedLog.RecordCostDecision(
+                TicketVendorCostStatuses.Confirmed,
+                returnedLog.RepairCost,
+                "Dữ liệu chi phí mẫu phục vụ trải nghiệm demo.",
+                managerUser.Id,
+                returnedLog.ActualReturnDate!.Value);
+        }
+        context.TicketVendorLogs.AddRange(vendorLogs);
 
         await context.SaveChangesAsync();
     }

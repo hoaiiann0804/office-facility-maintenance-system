@@ -75,6 +75,10 @@ export function TicketActionPanel({ ticket }: Props) {
   const [vendorReturnDate, setVendorReturnDate] = useState("");
   const [vendorNote, setVendorNote] = useState("");
   const [vendorRepairCost, setVendorRepairCost] = useState("");
+  const [vendorCostStatus, setVendorCostStatus] = useState<
+    "" | "Confirmed" | "NoCharge" | "PendingInvoice"
+  >("");
+  const [vendorCostNote, setVendorCostNote] = useState("");
   const [slaPauseReasonCode, setSlaPauseReasonCode] = useState<TicketSlaPauseReasonCode | "">("");
   const [slaPauseReasonNote, setSlaPauseReasonNote] = useState("");
 
@@ -91,6 +95,8 @@ export function TicketActionPanel({ ticket }: Props) {
     setVendorReturnDate("");
     setVendorNote("");
     setVendorRepairCost("");
+    setVendorCostStatus("");
+    setVendorCostNote("");
     setSlaPauseReasonCode("");
     setSlaPauseReasonNote("");
   }
@@ -207,17 +213,21 @@ export function TicketActionPanel({ ticket }: Props) {
       }
     }
 
-    // [FIX G-01]: Khi nhận thiết bị từ đối tác về (WaitingForVendor -> InProgress),
-    // kiểm tra chi phí sửa chữa thực tế (nếu nhập) phải là số không âm.
     let parsedRepairCost: number | undefined = undefined;
     if (ticket.status === "WaitingForVendor" && newStatus === "InProgress") {
-      if (vendorRepairCost.trim() !== "") {
+      if (!vendorCostStatus) {
+        toast.error("Admin/Manager cần chọn trạng thái xác nhận chi phí khi nhận thiết bị.");
+        return;
+      }
+      if (vendorCostStatus === "Confirmed") {
         const costValue = Number(vendorRepairCost);
-        if (Number.isNaN(costValue) || costValue < 0) {
-          toast.error("Chi phí sửa chữa không hợp lệ (không được nhỏ hơn 0).");
+        if (!vendorRepairCost.trim() || !Number.isFinite(costValue) || costValue <= 0) {
+          toast.error("Nhập số tiền hóa đơn lớn hơn 0; chọn miễn phí nếu không phát sinh phí.");
           return;
         }
         parsedRepairCost = costValue;
+      } else if (vendorCostStatus === "NoCharge") {
+        parsedRepairCost = 0;
       }
     }
 
@@ -231,7 +241,15 @@ export function TicketActionPanel({ ticket }: Props) {
         vendorEstimatedReturnDate:
           newStatus === "WaitingForVendor" ? new Date(vendorReturnDate).toISOString() : undefined,
         vendorNote: newStatus === "WaitingForVendor" ? vendorNote.trim() : undefined,
+        vendorCostStatus:
+          ticket.status === "WaitingForVendor" && newStatus === "InProgress"
+            ? vendorCostStatus || undefined
+            : undefined,
         vendorRepairCost: parsedRepairCost,
+        vendorCostNote:
+          ticket.status === "WaitingForVendor" && newStatus === "InProgress"
+            ? vendorCostNote.trim() || undefined
+            : undefined,
         slaPauseReasonCode:
           newStatus === "WaitingForVendor" ? slaPauseReasonCode || undefined : undefined,
         slaPauseReasonNote:
@@ -240,6 +258,8 @@ export function TicketActionPanel({ ticket }: Props) {
       toast.success("Cập nhật trạng thái thành công!");
       setStatusNote("");
       setVendorRepairCost("");
+      setVendorCostStatus("");
+      setVendorCostNote("");
       setSlaPauseReasonCode("");
       setSlaPauseReasonNote("");
       setIsVendorDialogOpen(false);
@@ -413,22 +433,56 @@ export function TicketActionPanel({ ticket }: Props) {
               />
             </div>
 
-            {isAssignedTech && ticket.status === "WaitingForVendor" && (
-              <div className="space-y-1.5">
-                <Label htmlFor="vendor-repair-cost">
-                  Chi phí sửa chữa thực tế của đối tác (VNĐ)
+            {(role === "Admin" || role === "Manager") && ticket.status === "WaitingForVendor" && (
+              <div className="space-y-2 rounded-md border p-3">
+                <Label htmlFor="vendor-cost-status">
+                  Đối chiếu chi phí khi nhận thiết bị <span className="text-destructive">*</span>
                 </Label>
-                <input
-                  id="vendor-repair-cost"
-                  type="number"
-                  min={0}
-                  step={1000}
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  value={vendorRepairCost}
-                  onChange={(e) => setVendorRepairCost(e.target.value)}
-                  placeholder="Nhập số tiền theo hóa đơn đối tác (VD: 500000)..."
+                <select
+                  id="vendor-cost-status"
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  value={vendorCostStatus}
+                  onChange={(event) =>
+                    setVendorCostStatus(event.target.value as typeof vendorCostStatus)
+                  }
                   disabled={isWorking}
-                />
+                >
+                  <option value="">-- Chọn kết quả đối chiếu --</option>
+                  <option value="Confirmed">Đã có hóa đơn, xác nhận chi phí</option>
+                  <option value="NoCharge">Bảo hành / không thu phí</option>
+                  <option value="PendingInvoice">Chưa có hóa đơn, xác nhận sau</option>
+                </select>
+                {vendorCostStatus === "Confirmed" && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="vendor-repair-cost">Số tiền theo hóa đơn (VNĐ) *</Label>
+                    <input
+                      id="vendor-repair-cost"
+                      type="number"
+                      min={0.01}
+                      step={1000}
+                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
+                      value={vendorRepairCost}
+                      onChange={(event) => setVendorRepairCost(event.target.value)}
+                      placeholder="Ví dụ: 1500000"
+                      disabled={isWorking}
+                    />
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <Label htmlFor="vendor-cost-note">Ghi chú / số hóa đơn</Label>
+                  <Textarea
+                    id="vendor-cost-note"
+                    rows={2}
+                    maxLength={1000}
+                    value={vendorCostNote}
+                    onChange={(event) => setVendorCostNote(event.target.value)}
+                    placeholder="Ví dụ: Hóa đơn CANON-2026-001 hoặc ghi chú bảo hành"
+                    disabled={isWorking}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Khoản chưa có hóa đơn được theo dõi riêng và chưa cộng vào tổng chi phí.
+                </p>
               </div>
             )}
 

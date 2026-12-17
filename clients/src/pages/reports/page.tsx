@@ -375,7 +375,7 @@ export function ReportsPage() {
       ───────────────────────────────────────────────────────────── */}
       {activeTab === "tech" && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
             <Card className="border-l-4 border-l-blue-500 shadow-sm">
               <CardContent className="p-4">
                 <div className="text-xs font-medium text-muted-foreground">Tổng Kỹ Thuật Viên</div>
@@ -802,7 +802,49 @@ export function ReportsPage() {
                 <div className="text-2xl font-bold mt-1 text-emerald-600">
                   {formatVND(costReport?.totalMaintenanceCost ?? 0)}
                 </div>
-                <p className="text-xs text-muted-foreground mt-0.5">Tổng số tiền trả cho Vendor</p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Chỉ gồm chi phí đã xác nhận; hóa đơn chờ được tách riêng
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card className="border-l-4 border-l-amber-500 shadow-sm">
+              <CardContent className="p-4">
+                <div className="text-xs font-medium text-muted-foreground">Khoản chờ hóa đơn</div>
+                <div className="text-2xl font-bold mt-1 text-amber-600">
+                  {costReport?.pendingInvoiceCount ?? 0}
+                </div>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Chưa cộng vào tổng tiền hoặc trung bình
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card className="border-l-4 border-l-sky-500 shadow-sm">
+              <CardContent className="p-4">
+                <div className="text-xs font-medium text-muted-foreground">
+                  Trường hợp bảo hành / miễn phí
+                </div>
+                <div className="text-2xl font-bold mt-1 text-sky-600">
+                  {costReport?.noChargeCount ?? 0}
+                </div>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Đã đối chiếu, xác nhận chi phí 0 VNĐ
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card className="border-l-4 border-l-violet-500 shadow-sm">
+              <CardContent className="p-4">
+                <div className="text-xs font-medium text-muted-foreground">
+                  Ticket đã chốt chi phí
+                </div>
+                <div className="text-2xl font-bold mt-1 text-violet-600">
+                  {costReport?.confirmedCostCount ?? 0}
+                </div>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Gồm hóa đơn đã xác nhận và miễn phí
+                </p>
               </CardContent>
             </Card>
 
@@ -821,12 +863,14 @@ export function ReportsPage() {
             <Card className="border-l-4 border-l-amber-500 shadow-sm">
               <CardContent className="p-4">
                 <div className="text-xs font-medium text-muted-foreground">
-                  Chi Phí Trung Bình / Lượt
+                  Chi phí TB / ticket đã chốt
                 </div>
                 <div className="text-2xl font-bold mt-1 text-amber-600">
                   {formatVND(costReport?.avgCostPerTicket ?? 0)}
                 </div>
-                <p className="text-xs text-muted-foreground mt-0.5">Bình quân mỗi lần sửa chữa</p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Loại trừ khoản đang chờ hóa đơn
+                </p>
               </CardContent>
             </Card>
           </div>

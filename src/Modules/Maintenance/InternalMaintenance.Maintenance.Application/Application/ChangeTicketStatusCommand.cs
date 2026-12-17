@@ -18,7 +18,8 @@ public sealed record ChangeTicketStatusCommand(
     int ActorUserId,
     string ActorRole,
     int? ActorDepartmentId,
-    // [FIX G-01]: Bổ sung chi phí sửa chữa thực tế của đối tác (RepairCost) khi nhận lại thiết bị từ Vendor.
+    string? VendorCostStatus = null,
     decimal? VendorRepairCost = null,
+    string? VendorCostNote = null,
     string? SlaPauseReasonCode = null,
     string? SlaPauseReasonNote = null);

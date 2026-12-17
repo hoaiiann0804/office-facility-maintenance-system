@@ -19,6 +19,11 @@ public sealed class ReportExportServiceTests
             new MaintenanceCostReportResponse
             {
                 AvgCostPerTicket = 150m,
+                TotalMaintenanceCost = 150m,
+                TotalVendorDispatches = 3,
+                PendingInvoiceCount = 1,
+                NoChargeCount = 1,
+                ConfirmedCostCount = 1,
                 DepartmentCosts =
                 [
                     new DepartmentCostItem
@@ -66,8 +71,10 @@ public sealed class ReportExportServiceTests
         // Breakdown vendor dùng dispatch count; cột ticket và chi phí trung bình có nhãn đúng ý nghĩa dữ liệu.
         Assert.Equal("Ticket Có Kết Quả SLA", slaWorksheet.Cell(10, 2).GetString());
         Assert.Equal("Chi Phí Trung Bình / Ticket:", costWorksheet.Cell("A6").GetString());
-        Assert.Equal("Vendor A", costWorksheet.Cell(20, 1).GetString());
-        Assert.Equal(2, costWorksheet.Cell(20, 2).GetValue<int>());
-        Assert.Equal(150d, costWorksheet.Cell(20, 3).GetValue<double>());
+        Assert.Equal(1, costWorksheet.Cell("B7").GetValue<int>());
+        Assert.Equal(1, costWorksheet.Cell("B8").GetValue<int>());
+        Assert.Equal("Vendor A", costWorksheet.Cell(23, 1).GetString());
+        Assert.Equal(2, costWorksheet.Cell(23, 2).GetValue<int>());
+        Assert.Equal(150d, costWorksheet.Cell(23, 3).GetValue<double>());
     }
 }

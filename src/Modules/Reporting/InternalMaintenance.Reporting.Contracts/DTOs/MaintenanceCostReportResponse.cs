@@ -37,6 +37,9 @@ public class MaintenanceCostReportResponse
 {
     public decimal TotalMaintenanceCost { get; set; }
     public int TotalVendorDispatches { get; set; }
+    public int PendingInvoiceCount { get; set; }
+    public int NoChargeCount { get; set; }
+    public int ConfirmedCostCount { get; set; }
     public decimal AvgCostPerTicket { get; set; }
     public List<MonthlyCostItem> MonthlyCosts { get; set; } = new();
     public List<DepartmentCostItem> DepartmentCosts { get; set; } = new();

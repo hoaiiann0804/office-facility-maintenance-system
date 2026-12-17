@@ -58,6 +58,15 @@ public sealed class Phase0HardeningModelTests
         var ticket = db.Model.FindEntityType(typeof(MaintenanceTicket))!;
         Assert.True(ticket.FindProperty(nameof(MaintenanceTicket.RowVersion))!.IsConcurrencyToken);
         Assert.Equal("rowversion", ticket.FindProperty(nameof(MaintenanceTicket.RowVersion))!.GetColumnType());
+
+        var vendorLog = db.Model.FindEntityType(typeof(TicketVendorLog))!;
+        Assert.True(vendorLog.FindProperty(nameof(TicketVendorLog.RowVersion))!.IsConcurrencyToken);
+        Assert.Equal(24, vendorLog.FindProperty(nameof(TicketVendorLog.CostStatus))!.GetMaxLength());
+        var costHistory = db.Model.FindEntityType(typeof(TicketVendorCostHistory))!;
+        Assert.NotNull(costHistory.FindProperty(nameof(TicketVendorCostHistory.ChangedByUserId)));
+        Assert.Contains(costHistory.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual([nameof(TicketVendorCostHistory.TicketVendorLogId), nameof(TicketVendorCostHistory.ChangedAtUtc)]));
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using InternalMaintenance.BuildingBlocks.Security;
 using InternalMaintenance.Maintenance.Application;
 using InternalMaintenance.Maintenance.Contracts;
 using InternalMaintenance.Maintenance.Domain;
+using InternalMaintenance.Maintenance.Infrastructure.Features.Tickets.Common;
 using InternalMaintenance.Persistence;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -25,8 +26,9 @@ public sealed class ChangeTicketStatusEndpointRequest
     public int? VendorId { get; set; }
     public DateTime? VendorEstimatedReturnDate { get; set; }
     public string? VendorNote { get; set; }
-    // [FIX G-01]: Chi phí sửa chữa thực tế của đối tác khi nhận thiết bị về (WaitingForVendor -> InProgress).
+    public string? VendorCostStatus { get; set; }
     public decimal? VendorRepairCost { get; set; }
+    public string? VendorCostNote { get; set; }
     public string? SlaPauseReasonCode { get; set; }
     public string? SlaPauseReasonNote { get; set; }
 }
@@ -50,9 +52,29 @@ public static class ChangeTicketStatusEndpoint
             ClaimsPrincipal user,
             ChangeTicketStatusHandler handler,
             AppDbContext db,
+            TicketVisibilityFilter visibility,
             IEmailService emailService,
             CancellationToken cancellationToken) =>
         {
+            if (request.Status == TicketStatuses.InProgress)
+            {
+                var currentStatus = await db.MaintenanceTickets.AsNoTracking()
+                    .Where(ticket => ticket.Id == id)
+                    .Select(ticket => ticket.Status)
+                    .SingleOrDefaultAsync(cancellationToken);
+                if (currentStatus == TicketStatuses.WaitingForVendor)
+                {
+                    // Xác nhận tài chính khi nhận máy phải tuân theo đúng phạm vi ticket của Manager;
+                    // không để Manager dùng API trực tiếp xác nhận chi phí của phòng ban ngoài phạm vi.
+                    var actor = new MaintenanceTicketActor(
+                        user.GetRequiredUserId(), user.GetRole(), user.GetDepartmentId());
+                    var visibleTickets = await visibility.ApplyVisibilityAsync(
+                        db.MaintenanceTickets.AsNoTracking(), actor, cancellationToken);
+                    if (!await visibleTickets.AnyAsync(ticket => ticket.Id == id, cancellationToken))
+                        return Results.NotFound(new { message = "Ticket not found" });
+                }
+            }
+
             var outcome = await handler.Handle(
                 new ChangeTicketStatusCommand(
                     id,
@@ -66,7 +88,9 @@ public static class ChangeTicketStatusEndpoint
                     user.GetRequiredUserId(),
                     user.GetRole(),
                     user.GetDepartmentId(),
+                    request.VendorCostStatus,
                     request.VendorRepairCost,
+                    request.VendorCostNote,
                     request.SlaPauseReasonCode,
                     request.SlaPauseReasonNote),
                 cancellationToken);

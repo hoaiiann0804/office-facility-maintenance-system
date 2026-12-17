@@ -32,7 +32,9 @@ public sealed record DepartmentMaintenanceCostReadRow(
 public sealed record MaintenanceCostReadResult(
     decimal TotalCost,
     int TotalDispatches,
-    int DistinctTicketCount,
+    int CostedTicketCount,
+    int PendingInvoiceCount,
+    int NoChargeCount,
     IReadOnlyCollection<MonthlyMaintenanceCostReadRow> MonthlyCosts,
     IReadOnlyCollection<VendorMaintenanceCostReadRow> VendorCosts,
     IReadOnlyCollection<EquipmentMaintenanceCostReadRow> TopEquipment,

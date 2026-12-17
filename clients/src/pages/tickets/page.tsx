@@ -7,6 +7,8 @@ import type {
   TicketStatus,
   TicketQuery,
   TicketSavedView,
+  TicketVendorLog,
+  TicketVendorCostStatus,
 } from "../../entities/ticket/model/types";
 import { useTicketDetailQuery } from "../../features/tickets/api/use-ticket-detail-query";
 import { useTicketsQuery } from "../../features/tickets/api/use-tickets-query";
@@ -16,6 +18,8 @@ import {
   deleteTicketSavedView,
   getTicketSavedViews,
   updateTicketSavedView,
+  getTicketVendorCostHistory,
+  updateTicketVendorCost,
 } from "../../shared/api/tickets";
 import { CreateTicketModal } from "../../features/tickets/components/create-ticket-modal";
 import { EditTicketModal } from "../../features/tickets/components/edit-ticket-modal";
@@ -43,6 +47,137 @@ import {
 } from "lucide-react";
 
 import { formatDateTime } from "@/shared/lib/date-utils";
+
+function VendorCostReview({
+  vendorLog,
+  canReview,
+}: {
+  vendorLog: TicketVendorLog;
+  canReview: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [status, setStatus] = useState<"Confirmed" | "NoCharge" | "PendingInvoice">(
+    vendorLog.costStatus === "NoCharge"
+      ? "NoCharge"
+      : vendorLog.costStatus === "Confirmed"
+        ? "Confirmed"
+        : "PendingInvoice",
+  );
+  const [amount, setAmount] = useState(vendorLog.repairCost?.toString() ?? "");
+  const [note, setNote] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const history = useQuery({
+    queryKey: ["tickets", "vendor-cost-history", vendorLog.id],
+    queryFn: () => getTicketVendorCostHistory(vendorLog.id),
+    enabled: historyOpen,
+  });
+  const update = useMutation({
+    mutationFn: () =>
+      updateTicketVendorCost(vendorLog.id, {
+        costStatus: status,
+        repairCost: status === "PendingInvoice" ? null : status === "NoCharge" ? 0 : Number(amount),
+        note: note.trim() || undefined,
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["tickets"] });
+      setEditing(false);
+      setNote("");
+    },
+  });
+  const statusLabel: Record<TicketVendorCostStatus, string> = {
+    AwaitingReturn: "Chờ nhận lại thiết bị",
+    PendingInvoice: "Chờ hóa đơn",
+    Confirmed: "Đã xác nhận chi phí",
+    NoCharge: "Bảo hành / không thu phí",
+  };
+
+  return (
+    <div className="mt-2 space-y-2 rounded border p-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span>
+          Đối chiếu chi phí: <strong>{statusLabel[vendorLog.costStatus]}</strong>
+          {vendorLog.repairCost != null &&
+            ` · ${new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(vendorLog.repairCost)}`}
+        </span>
+        {canReview && vendorLog.actualReturnDate && (
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setEditing((open) => !open)}>
+              {editing
+                ? "Đóng"
+                : vendorLog.costStatus === "PendingInvoice"
+                  ? "Cập nhật hóa đơn"
+                  : "Điều chỉnh đối chiếu"}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setHistoryOpen((open) => !open)}>
+              {historyOpen ? "Ẩn lịch sử" : "Lịch sử chi phí"}
+            </Button>
+          </div>
+        )}
+      </div>
+      {vendorLog.costNote && <p className="text-muted-foreground">Ghi chú: {vendorLog.costNote}</p>}
+      {editing && canReview && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <select
+            className="h-9 rounded border bg-background px-2"
+            value={status}
+            onChange={(event) => setStatus(event.target.value as typeof status)}
+          >
+            <option value="Confirmed">Đã có hóa đơn</option>
+            <option value="NoCharge">Bảo hành / không thu phí</option>
+            <option value="PendingInvoice">Chưa có hóa đơn</option>
+          </select>
+          {status === "Confirmed" && (
+            <Input
+              type="number"
+              min={0.01}
+              step={1000}
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              placeholder="Số tiền hóa đơn (VNĐ)"
+            />
+          )}
+          <Input
+            value={note}
+            maxLength={1000}
+            onChange={(event) => setNote(event.target.value)}
+            placeholder="Ghi chú; bắt buộc khi sửa quyết định đã chốt"
+          />
+          <Button
+            size="sm"
+            disabled={
+              update.isPending || (status === "Confirmed" && (!amount || Number(amount) <= 0))
+            }
+            onClick={() => update.mutate()}
+          >
+            {update.isPending ? "Đang lưu..." : "Lưu đối chiếu"}
+          </Button>
+          {update.isError && (
+            <p className="text-destructive">Không thể lưu. Kiểm tra ghi chú và tải lại dữ liệu.</p>
+          )}
+        </div>
+      )}
+      {historyOpen && (
+        <div className="space-y-1 border-t pt-2">
+          {history.isLoading
+            ? "Đang tải lịch sử..."
+            : history.data?.length
+              ? history.data.map((entry) => (
+                  <p key={entry.id}>
+                    {new Date(entry.changedAtUtc).toLocaleString("vi-VN")} ·{" "}
+                    {entry.changedByUserName} · {statusLabel[entry.costStatus]}
+                    {entry.repairCost != null
+                      ? ` · ${new Intl.NumberFormat("vi-VN").format(entry.repairCost)} VNĐ`
+                      : ""}
+                    {entry.note ? ` · ${entry.note}` : ""}
+                  </p>
+                ))
+              : "Chưa có lịch sử đối chiếu."}
+        </div>
+      )}
+    </div>
+  );
+}
 
 type SlaFilterType = "All" | "InSLA" | "NearBreach" | "Breached" | "MetSLA" | "Paused";
 type TicketSortBy = NonNullable<TicketQuery["sortBy"]>;
@@ -815,6 +950,13 @@ export function TicketsPage() {
                                 </span>
                               </div>
                             )}
+                            <VendorCostReview
+                              vendorLog={vl}
+                              canReview={
+                                session?.user.roleName === "Admin" ||
+                                session?.user.roleName === "Manager"
+                              }
+                            />
                             {vl.note && (
                               <p className="text-muted-foreground italic mt-0.5">"{vl.note}"</p>
                             )}

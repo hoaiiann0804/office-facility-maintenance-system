@@ -536,11 +536,15 @@ namespace InternalMaintenance.Api.Migrations
 
                     b.ToTable("TicketSlaPauses", t =>
                         {
-                            t.HasCheckConstraint("CK_TicketSlaPauses_ReasonCode", "[ReasonCode] IN ('VendorInspection', 'VendorQuote', 'VendorParts', 'VendorRepair', 'Other')");
-                            t.HasCheckConstraint("CK_TicketSlaPauses_ReasonNote", "LEN(LTRIM(RTRIM([ReasonNote]))) > 0");
-                            t.HasCheckConstraint("CK_TicketSlaPauses_RejectionNote", "[ReviewStatus] <> 'Rejected' OR ([ReviewNote] IS NOT NULL AND LEN(LTRIM(RTRIM([ReviewNote]))) > 0)");
-                            t.HasCheckConstraint("CK_TicketSlaPauses_EndDurationPair", "([EndedAtUtc] IS NULL AND [DurationMinutes] IS NULL) OR ([EndedAtUtc] IS NOT NULL AND [DurationMinutes] IS NOT NULL)");
                             t.HasCheckConstraint("CK_TicketSlaPauses_DurationMinutes", "[DurationMinutes] IS NULL OR [DurationMinutes] >= 0");
+
+                            t.HasCheckConstraint("CK_TicketSlaPauses_EndDurationPair", "([EndedAtUtc] IS NULL AND [DurationMinutes] IS NULL) OR ([EndedAtUtc] IS NOT NULL AND [DurationMinutes] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_TicketSlaPauses_ReasonCode", "[ReasonCode] IN ('VendorInspection', 'VendorQuote', 'VendorParts', 'VendorRepair', 'Other')");
+
+                            t.HasCheckConstraint("CK_TicketSlaPauses_ReasonNote", "LEN(LTRIM(RTRIM([ReasonNote]))) > 0");
+
+                            t.HasCheckConstraint("CK_TicketSlaPauses_RejectionNote", "[ReviewStatus] <> 'Rejected' OR ([ReviewNote] IS NOT NULL AND LEN(LTRIM(RTRIM([ReviewNote]))) > 0)");
 
                             t.HasCheckConstraint("CK_TicketSlaPauses_ReviewState", "([ReviewStatus] = 'Pending' AND [ReviewedByUserId] IS NULL AND [ReviewedAtUtc] IS NULL) OR ([ReviewStatus] IN ('Approved', 'Rejected') AND [ReviewedByUserId] IS NOT NULL AND [ReviewedAtUtc] IS NOT NULL)");
 
@@ -585,6 +589,47 @@ namespace InternalMaintenance.Api.Migrations
                     b.ToTable("TicketStatusHistories");
                 });
 
+            modelBuilder.Entity("InternalMaintenance.Maintenance.Domain.TicketVendorCostHistory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ChangedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CostStatus")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<decimal?>("RepairCost")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("TicketVendorLogId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TicketVendorLogId", "ChangedAtUtc");
+
+                    b.ToTable("TicketVendorCostHistories", t =>
+                        {
+                            t.HasCheckConstraint("CK_TicketVendorCostHistories_CostAmount", "([CostStatus] = 'PendingInvoice' AND [RepairCost] IS NULL) OR ([CostStatus] = 'Confirmed' AND [RepairCost] > 0) OR ([CostStatus] = 'NoCharge' AND [RepairCost] = 0)");
+
+                            t.HasCheckConstraint("CK_TicketVendorCostHistories_CostStatus", "[CostStatus] IN ('PendingInvoice', 'Confirmed', 'NoCharge')");
+                        });
+                });
+
             modelBuilder.Entity("InternalMaintenance.Maintenance.Domain.TicketVendorLog", b =>
                 {
                     b.Property<int>("Id")
@@ -595,6 +640,21 @@ namespace InternalMaintenance.Api.Migrations
 
                     b.Property<DateTime?>("ActualReturnDate")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("CostNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("CostStatus")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<DateTime?>("CostUpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CostUpdatedByUserId")
+                        .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -624,6 +684,12 @@ namespace InternalMaintenance.Api.Migrations
                     b.Property<decimal?>("RepairCost")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<int>("VendorId")
                         .HasColumnType("int");
 
@@ -636,6 +702,8 @@ namespace InternalMaintenance.Api.Migrations
 
                     b.ToTable("TicketVendorLogs", t =>
                         {
+                            t.HasCheckConstraint("CK_TicketVendorLogs_CostDecision", "([CostStatus] = 'AwaitingReturn' AND [ActualReturnDate] IS NULL AND [RepairCost] IS NULL) OR ([CostStatus] = 'PendingInvoice' AND [ActualReturnDate] IS NOT NULL AND [RepairCost] IS NULL) OR ([CostStatus] = 'Confirmed' AND [ActualReturnDate] IS NOT NULL AND [RepairCost] > 0) OR ([CostStatus] = 'NoCharge' AND [ActualReturnDate] IS NOT NULL AND [RepairCost] = 0)");
+
                             t.HasCheckConstraint("CK_TicketVendorLogs_PausedMinutes", "[PausedMinutes] >= 0");
 
                             t.HasCheckConstraint("CK_TicketVendorLogs_RepairCost", "[RepairCost] IS NULL OR [RepairCost] >= 0");
@@ -1024,6 +1092,17 @@ namespace InternalMaintenance.Api.Migrations
                     b.Navigation("MaintenanceTicket");
                 });
 
+            modelBuilder.Entity("InternalMaintenance.Maintenance.Domain.TicketVendorCostHistory", b =>
+                {
+                    b.HasOne("InternalMaintenance.Maintenance.Domain.TicketVendorLog", "TicketVendorLog")
+                        .WithMany("CostHistory")
+                        .HasForeignKey("TicketVendorLogId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("TicketVendorLog");
+                });
+
             modelBuilder.Entity("InternalMaintenance.Maintenance.Domain.TicketVendorLog", b =>
                 {
                     b.HasOne("InternalMaintenance.Maintenance.Domain.MaintenanceTicket", "MaintenanceTicket")
@@ -1078,6 +1157,11 @@ namespace InternalMaintenance.Api.Migrations
                     b.Navigation("StatusHistories");
 
                     b.Navigation("VendorLogs");
+                });
+
+            modelBuilder.Entity("InternalMaintenance.Maintenance.Domain.TicketVendorLog", b =>
+                {
+                    b.Navigation("CostHistory");
                 });
 #pragma warning restore 612, 618
         }
