@@ -69,6 +69,12 @@ public class SlaMonitorWorker : BackgroundService
             .AsNoTracking()
             .Where(t => t.DueAt != null && t.DueAt <= now.AddHours(1))
             .Where(t => TicketWorkflowRules.SlaTrackedStatuses.Contains(t.Status))
+            // Khi kết quả pause còn Pending, deadline vẫn là tạm tính; chờ quyết định duyệt
+            // để không gửi cảnh báo SLA sai rồi không thể thu hồi email đã phát.
+            .Where(t => !db.TicketSlaPauses.Any(pause =>
+                pause.MaintenanceTicketId == t.Id &&
+                pause.ReviewStatus == TicketSlaPauseReviewStatuses.Pending &&
+                pause.EndedAtUtc != null))
             .Where(t => t.NearBreachNotifiedAt == null
                 || t.BreachedNotifiedAt == null
                 || t.EscalatedNotifiedAt == null)
@@ -237,6 +243,24 @@ public class SlaMonitorWorker : BackgroundService
                 continue;
             }
 
+            var hasPendingPauseReview = await db.TicketSlaPauses.AnyAsync(pause =>
+                pause.MaintenanceTicketId == ticket.Id &&
+                pause.ReviewStatus == TicketSlaPauseReviewStatuses.Pending &&
+                pause.EndedAtUtc != null, stoppingToken);
+            if (hasPendingPauseReview)
+            {
+                // Không gửi cảnh báo dựa trên DueAt tạm tính; giữ outbox để review xong xử lý tiếp.
+                await DeferMessageAsync(db, id, leaseId, DateTime.UtcNow.AddMinutes(1), stoppingToken);
+                continue;
+            }
+
+            if (!TicketWorkflowRules.SlaTrackedStatuses.Contains(ticket.Status) || ticket.DueAt != message.DueAt)
+            {
+                // DueAt đã đổi hoặc ticket đã hoàn tất: thông báo cũ không còn phản ánh SLA hiện tại.
+                await CompleteMessageAsync(db, id, leaseId, DateTime.UtcNow, stoppingToken);
+                continue;
+            }
+
             try
             {
                 await SendAsync(emailService, ticket, message.NotificationType, message.Id, message.QueuedAt, stoppingToken);
@@ -304,6 +328,15 @@ public class SlaMonitorWorker : BackgroundService
                 // FailedAt giữ lại trạng thái cuối để có thể lọc khỏi hàng đợi nhưng vẫn truy vết lỗi trong DB.
                 .SetProperty(item => item.FailedAt, failedAt)
                 .SetProperty(item => item.LastError, error.Length > 2000 ? error[..2000] : error)
+                .SetProperty(item => item.LeaseId, (Guid?)null)
+                .SetProperty(item => item.LeaseUntil, (DateTime?)null), cancellationToken);
+
+    private static Task<int> DeferMessageAsync(
+        AppDbContext db, long id, Guid leaseId, DateTime retryAt, CancellationToken cancellationToken) =>
+        db.SlaNotificationOutboxMessages
+            .Where(item => item.Id == id && item.LeaseId == leaseId && item.ProcessedAt == null)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(item => item.NextAttemptAt, retryAt)
                 .SetProperty(item => item.LeaseId, (Guid?)null)
                 .SetProperty(item => item.LeaseUntil, (DateTime?)null), cancellationToken);
 

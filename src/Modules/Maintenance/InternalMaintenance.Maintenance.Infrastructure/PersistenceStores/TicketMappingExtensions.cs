@@ -50,6 +50,7 @@ public static class TicketMappingExtensions
             SlaStatus = ticket.SlaStatus,
             SlaPausedAt = ticket.SlaPausedAt,
             TotalSlaPausedMinutes = ticket.TotalSlaPausedMinutes,
+            ApprovedSlaPausedMinutes = ticket.ApprovedSlaPausedMinutes,
             VendorLogs = ticket.VendorLogs.Select(vl => new TicketVendorLogResponse
             {
                 Id = vl.Id,

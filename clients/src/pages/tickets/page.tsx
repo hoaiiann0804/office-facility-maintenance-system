@@ -20,6 +20,7 @@ import {
 import { CreateTicketModal } from "../../features/tickets/components/create-ticket-modal";
 import { EditTicketModal } from "../../features/tickets/components/edit-ticket-modal";
 import { TicketActionPanel } from "../../features/tickets/components/ticket-action-panel";
+import { TicketSlaPauseReviewQueue } from "../../features/tickets/components/ticket-sla-pause-review-queue";
 import {
   TicketSlaBadge,
   TicketSlaDetailBar,
@@ -104,7 +105,13 @@ export function TicketsPage() {
     },
   });
   const updateViewMutation = useMutation({
-    mutationFn: ({ id, payload }: { id: number; payload: Parameters<typeof createTicketSavedView>[0] }) => updateTicketSavedView(id, payload),
+    mutationFn: ({
+      id,
+      payload,
+    }: {
+      id: number;
+      payload: Parameters<typeof createTicketSavedView>[0];
+    }) => updateTicketSavedView(id, payload),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["ticketSavedViews", session?.user.id] });
     },
@@ -144,7 +151,11 @@ export function TicketsPage() {
     setTicketPriority((view.priority ?? "All") as TicketPriority | "All");
     setSlaFilter((view.slaStatus ?? "All") as SlaFilterType);
     setCreatedFrom(dateForInput(view.createdFrom));
-    setCreatedTo(dateForInput(view.createdTo ? new Date(new Date(view.createdTo).getTime() - 1).toISOString() : null));
+    setCreatedTo(
+      dateForInput(
+        view.createdTo ? new Date(new Date(view.createdTo).getTime() - 1).toISOString() : null,
+      ),
+    );
     setSortBy(view.sortBy);
     setSortDirection(view.sortDirection);
     setSelectedSavedViewId(String(view.id));
@@ -208,6 +219,7 @@ export function TicketsPage() {
 
   return (
     <div className="space-y-6">
+      <TicketSlaPauseReviewQueue />
       {/* Header Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-card border rounded-2xl p-6 shadow-sm">
         <div>
@@ -325,77 +337,177 @@ export function TicketsPage() {
               </div>
 
               <details className="group rounded-md border px-2 py-1.5">
-                <summary className="cursor-pointer text-[10px] font-medium text-muted-foreground">Lọc ngày, sắp xếp và bộ lọc cá nhân</summary>
+                <summary className="cursor-pointer text-[10px] font-medium text-muted-foreground">
+                  Lọc ngày, sắp xếp và bộ lọc cá nhân
+                </summary>
                 <div className="mt-2 space-y-2">
-              <div className="grid grid-cols-2 gap-1.5">
-                <div className="space-y-1">
-                  <Label className="text-[10px] text-muted-foreground">Tạo từ ngày</Label>
-                  <Input type="date" value={createdFrom} onChange={(e) => { setCreatedFrom(e.target.value); setPage(1); }} className="h-8 text-[11px]" />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-[10px] text-muted-foreground">Đến ngày</Label>
-                  <Input type="date" value={createdTo} onChange={(e) => { setCreatedTo(e.target.value); setPage(1); }} className="h-8 text-[11px]" />
-                </div>
-              </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div className="space-y-1">
+                      <Label className="text-[10px] text-muted-foreground">Tạo từ ngày</Label>
+                      <Input
+                        type="date"
+                        value={createdFrom}
+                        onChange={(e) => {
+                          setCreatedFrom(e.target.value);
+                          setPage(1);
+                        }}
+                        className="h-8 text-[11px]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-[10px] text-muted-foreground">Đến ngày</Label>
+                      <Input
+                        type="date"
+                        value={createdTo}
+                        onChange={(e) => {
+                          setCreatedTo(e.target.value);
+                          setPage(1);
+                        }}
+                        className="h-8 text-[11px]"
+                      />
+                    </div>
+                  </div>
 
-              <div className="grid grid-cols-[1fr_auto] gap-1.5">
-                <div className="space-y-1">
-                  <Label className="text-[10px] text-muted-foreground">Sắp xếp</Label>
-                  <select value={`${sortBy}:${sortDirection}`} onChange={(e) => {
-                    const [field, direction] = e.target.value.split(":") as [TicketSortBy, "asc" | "desc"];
-                    setSortBy(field); setSortDirection(direction); setPage(1);
-                  }} className="flex h-8 w-full rounded-md border border-input bg-transparent px-2 text-[11px]">
-                    <option value="createdAt:desc">Ngày tạo mới nhất</option>
-                    <option value="createdAt:asc">Ngày tạo cũ nhất</option>
-                    <option value="dueAt:asc">Hạn SLA gần nhất</option>
-                    <option value="dueAt:desc">Hạn SLA xa nhất</option>
-                    <option value="priority:desc">Ưu tiên cao nhất</option>
-                    <option value="priority:asc">Ưu tiên thấp nhất</option>
-                    <option value="status:asc">Trạng thái A–Z</option>
-                    <option value="status:desc">Trạng thái Z–A</option>
-                  </select>
-                </div>
-                <div className="flex items-end">
-                  <Button type="button" variant="outline" className="h-8 px-2 text-[10px]" onClick={() => {
-                    setSearch(""); setTicketStatus("All"); setTicketPriority("All"); setSlaFilter("All");
-                    setCreatedFrom(""); setCreatedTo(""); setSortBy("createdAt"); setSortDirection("desc"); setPage(1);
-                  }}>Xóa lọc</Button>
-                </div>
-              </div>
+                  <div className="grid grid-cols-[1fr_auto] gap-1.5">
+                    <div className="space-y-1">
+                      <Label className="text-[10px] text-muted-foreground">Sắp xếp</Label>
+                      <select
+                        value={`${sortBy}:${sortDirection}`}
+                        onChange={(e) => {
+                          const [field, direction] = e.target.value.split(":") as [
+                            TicketSortBy,
+                            "asc" | "desc",
+                          ];
+                          setSortBy(field);
+                          setSortDirection(direction);
+                          setPage(1);
+                        }}
+                        className="flex h-8 w-full rounded-md border border-input bg-transparent px-2 text-[11px]"
+                      >
+                        <option value="createdAt:desc">Ngày tạo mới nhất</option>
+                        <option value="createdAt:asc">Ngày tạo cũ nhất</option>
+                        <option value="dueAt:asc">Hạn SLA gần nhất</option>
+                        <option value="dueAt:desc">Hạn SLA xa nhất</option>
+                        <option value="priority:desc">Ưu tiên cao nhất</option>
+                        <option value="priority:asc">Ưu tiên thấp nhất</option>
+                        <option value="status:asc">Trạng thái A–Z</option>
+                        <option value="status:desc">Trạng thái Z–A</option>
+                      </select>
+                    </div>
+                    <div className="flex items-end">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-8 px-2 text-[10px]"
+                        onClick={() => {
+                          setSearch("");
+                          setTicketStatus("All");
+                          setTicketPriority("All");
+                          setSlaFilter("All");
+                          setCreatedFrom("");
+                          setCreatedTo("");
+                          setSortBy("createdAt");
+                          setSortDirection("desc");
+                          setPage(1);
+                        }}
+                      >
+                        Xóa lọc
+                      </Button>
+                    </div>
+                  </div>
 
-              <div className="grid grid-cols-[1fr_auto_auto] gap-1.5 items-end">
-                <div className="space-y-1">
-                  <Label className="text-[10px] text-muted-foreground">Bộ lọc cá nhân</Label>
-                  <select className="flex h-8 w-full rounded-md border border-input bg-transparent px-2 text-[11px]" value={selectedSavedViewId} onChange={(e) => {
-                    const view = savedViewsQuery.data?.find((item) => String(item.id) === e.target.value);
-                    if (view) applySavedView(view); else { setSelectedSavedViewId(""); setSavedViewName(""); }
-                  }}>
-                    <option value="">Chọn bộ lọc đã lưu</option>
-                    {(savedViewsQuery.data ?? []).map((view) => <option key={view.id} value={view.id}>{view.name}</option>)}
-                  </select>
-                </div>
-                <Button type="button" variant="outline" className="h-8 px-2 text-[10px]" disabled={!selectedSavedViewId || deleteViewMutation.isPending} onClick={() => deleteViewMutation.mutate(Number(selectedSavedViewId))}>Xóa</Button>
-                <Button type="button" variant="outline" className="h-8 px-2 text-[10px]" disabled={!selectedSavedViewId || !savedViewName.trim() || updateViewMutation.isPending} onClick={() => {
-                  const selected = savedViewsQuery.data?.find((view) => String(view.id) === selectedSavedViewId);
-                  if (!selected) return;
-                  updateViewMutation.mutate({ id: selected.id, payload: {
-                    name: savedViewName.trim(), keyword: search.trim() || null,
-                    status: ticketStatus === "All" ? null : ticketStatus,
-                    priority: ticketPriority === "All" ? null : ticketPriority,
-                    slaStatus: slaFilter === "All" ? null : slaFilter,
-                    createdFrom: localDateStartIso(createdFrom) ?? null,
-                    createdTo: localDateEndExclusiveIso(createdTo) ?? null,
-                    sortBy, sortDirection,
-                  }});
-                }}>Enregistrer</Button>
-              </div>
-              <div className="grid grid-cols-[1fr_auto] gap-1.5">
-                <Input value={savedViewName} onChange={(e) => setSavedViewName(e.target.value)} maxLength={80} placeholder="Tên bộ lọc mới" className="h-8 text-[11px]" />
-                <Button type="button" className="h-8 px-2 text-[10px]" disabled={!savedViewName.trim() || saveViewMutation.isPending} onClick={saveCurrentView}>Lưu bộ lọc</Button>
-              </div>
-              {(saveViewMutation.isError || updateViewMutation.isError || deleteViewMutation.isError || savedViewsQuery.isError) && (
-                <p className="text-[10px] text-destructive">Không thể lưu/tải bộ lọc. Kiểm tra tên trùng hoặc kết nối rồi thử lại.</p>
-              )}
+                  <div className="grid grid-cols-[1fr_auto_auto] gap-1.5 items-end">
+                    <div className="space-y-1">
+                      <Label className="text-[10px] text-muted-foreground">Bộ lọc cá nhân</Label>
+                      <select
+                        className="flex h-8 w-full rounded-md border border-input bg-transparent px-2 text-[11px]"
+                        value={selectedSavedViewId}
+                        onChange={(e) => {
+                          const view = savedViewsQuery.data?.find(
+                            (item) => String(item.id) === e.target.value,
+                          );
+                          if (view) applySavedView(view);
+                          else {
+                            setSelectedSavedViewId("");
+                            setSavedViewName("");
+                          }
+                        }}
+                      >
+                        <option value="">Chọn bộ lọc đã lưu</option>
+                        {(savedViewsQuery.data ?? []).map((view) => (
+                          <option key={view.id} value={view.id}>
+                            {view.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-8 px-2 text-[10px]"
+                      disabled={!selectedSavedViewId || deleteViewMutation.isPending}
+                      onClick={() => deleteViewMutation.mutate(Number(selectedSavedViewId))}
+                    >
+                      Xóa
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-8 px-2 text-[10px]"
+                      disabled={
+                        !selectedSavedViewId ||
+                        !savedViewName.trim() ||
+                        updateViewMutation.isPending
+                      }
+                      onClick={() => {
+                        const selected = savedViewsQuery.data?.find(
+                          (view) => String(view.id) === selectedSavedViewId,
+                        );
+                        if (!selected) return;
+                        updateViewMutation.mutate({
+                          id: selected.id,
+                          payload: {
+                            name: savedViewName.trim(),
+                            keyword: search.trim() || null,
+                            status: ticketStatus === "All" ? null : ticketStatus,
+                            priority: ticketPriority === "All" ? null : ticketPriority,
+                            slaStatus: slaFilter === "All" ? null : slaFilter,
+                            createdFrom: localDateStartIso(createdFrom) ?? null,
+                            createdTo: localDateEndExclusiveIso(createdTo) ?? null,
+                            sortBy,
+                            sortDirection,
+                          },
+                        });
+                      }}
+                    >
+                      Enregistrer
+                    </Button>
+                  </div>
+                  <div className="grid grid-cols-[1fr_auto] gap-1.5">
+                    <Input
+                      value={savedViewName}
+                      onChange={(e) => setSavedViewName(e.target.value)}
+                      maxLength={80}
+                      placeholder="Tên bộ lọc mới"
+                      className="h-8 text-[11px]"
+                    />
+                    <Button
+                      type="button"
+                      className="h-8 px-2 text-[10px]"
+                      disabled={!savedViewName.trim() || saveViewMutation.isPending}
+                      onClick={saveCurrentView}
+                    >
+                      Lưu bộ lọc
+                    </Button>
+                  </div>
+                  {(saveViewMutation.isError ||
+                    updateViewMutation.isError ||
+                    deleteViewMutation.isError ||
+                    savedViewsQuery.isError) && (
+                    <p className="text-[10px] text-destructive">
+                      Không thể lưu/tải bộ lọc. Kiểm tra tên trùng hoặc kết nối rồi thử lại.
+                    </p>
+                  )}
                 </div>
               </details>
             </div>

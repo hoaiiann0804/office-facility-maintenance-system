@@ -257,6 +257,9 @@ namespace InternalMaintenance.Api.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("ApprovedSlaPausedMinutes")
+                        .HasColumnType("int");
+
                     b.Property<int?>("AssignedTechnicianId")
                         .HasColumnType("int");
 
@@ -360,6 +363,8 @@ namespace InternalMaintenance.Api.Migrations
 
                     b.ToTable("MaintenanceTickets", t =>
                         {
+                            t.HasCheckConstraint("CK_MaintenanceTickets_ApprovedSlaPausedMinutes", "[ApprovedSlaPausedMinutes] >= 0 AND [ApprovedSlaPausedMinutes] <= [TotalSlaPausedMinutes]");
+
                             t.HasCheckConstraint("CK_MaintenanceTickets_Priority", "[Priority] IN ('Low', 'Medium', 'High', 'Critical')");
 
                             t.HasCheckConstraint("CK_MaintenanceTickets_SlaPausedMinutes", "[TotalSlaPausedMinutes] >= 0");
@@ -460,6 +465,87 @@ namespace InternalMaintenance.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("TicketSavedViews");
+                });
+
+            modelBuilder.Entity("InternalMaintenance.Maintenance.Domain.TicketSlaPause", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("DurationMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("EndedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("MaintenanceTicketId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReasonCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("ReasonNote")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("RequestedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReviewNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("ReviewStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("ReviewedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ReviewedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime>("StartedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MaintenanceTicketId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_TicketSlaPauses_OneOpenPerTicket")
+                        .HasFilter("[EndedAtUtc] IS NULL");
+
+                    b.HasIndex("MaintenanceTicketId", "StartedAtUtc")
+                        .HasDatabaseName("IX_TicketSlaPauses_TicketTimeline");
+
+                    b.HasIndex("ReviewStatus", "EndedAtUtc")
+                        .HasDatabaseName("IX_TicketSlaPauses_ReviewQueue");
+
+                    b.ToTable("TicketSlaPauses", t =>
+                        {
+                            t.HasCheckConstraint("CK_TicketSlaPauses_ReasonCode", "[ReasonCode] IN ('VendorInspection', 'VendorQuote', 'VendorParts', 'VendorRepair', 'Other')");
+                            t.HasCheckConstraint("CK_TicketSlaPauses_ReasonNote", "LEN(LTRIM(RTRIM([ReasonNote]))) > 0");
+                            t.HasCheckConstraint("CK_TicketSlaPauses_RejectionNote", "[ReviewStatus] <> 'Rejected' OR ([ReviewNote] IS NOT NULL AND LEN(LTRIM(RTRIM([ReviewNote]))) > 0)");
+                            t.HasCheckConstraint("CK_TicketSlaPauses_EndDurationPair", "([EndedAtUtc] IS NULL AND [DurationMinutes] IS NULL) OR ([EndedAtUtc] IS NOT NULL AND [DurationMinutes] IS NOT NULL)");
+                            t.HasCheckConstraint("CK_TicketSlaPauses_DurationMinutes", "[DurationMinutes] IS NULL OR [DurationMinutes] >= 0");
+
+                            t.HasCheckConstraint("CK_TicketSlaPauses_ReviewState", "([ReviewStatus] = 'Pending' AND [ReviewedByUserId] IS NULL AND [ReviewedAtUtc] IS NULL) OR ([ReviewStatus] IN ('Approved', 'Rejected') AND [ReviewedByUserId] IS NOT NULL AND [ReviewedAtUtc] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_TicketSlaPauses_TimeRange", "[EndedAtUtc] IS NULL OR [EndedAtUtc] >= [StartedAtUtc]");
+                        });
                 });
 
             modelBuilder.Entity("InternalMaintenance.Maintenance.Domain.TicketStatusHistory", b =>
@@ -910,6 +996,17 @@ namespace InternalMaintenance.Api.Migrations
                     b.Navigation("MaintenanceTicket");
                 });
 
+            modelBuilder.Entity("InternalMaintenance.Maintenance.Domain.TicketSlaPause", b =>
+                {
+                    b.HasOne("InternalMaintenance.Maintenance.Domain.MaintenanceTicket", "MaintenanceTicket")
+                        .WithMany("SlaPauses")
+                        .HasForeignKey("MaintenanceTicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("MaintenanceTicket");
+                });
+
             modelBuilder.Entity("InternalMaintenance.Maintenance.Domain.TicketStatusHistory", b =>
                 {
                     b.HasOne("InternalMaintenance.Identity.Domain.User", null)
@@ -975,6 +1072,8 @@ namespace InternalMaintenance.Api.Migrations
             modelBuilder.Entity("InternalMaintenance.Maintenance.Domain.MaintenanceTicket", b =>
                 {
                     b.Navigation("Comments");
+
+                    b.Navigation("SlaPauses");
 
                     b.Navigation("StatusHistories");
 

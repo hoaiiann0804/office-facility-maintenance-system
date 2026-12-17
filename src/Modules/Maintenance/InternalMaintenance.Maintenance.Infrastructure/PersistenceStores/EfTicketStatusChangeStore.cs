@@ -30,7 +30,15 @@ public sealed class EfTicketStatusChangeStore(
             .OrderByDescending(log => log.DispatchedAt)
             .FirstOrDefaultAsync(cancellationToken);
 
+    public Task<TicketSlaPause?> GetOpenSlaPauseAsync(int ticketId, CancellationToken cancellationToken) =>
+        db.TicketSlaPauses
+            .Where(pause => pause.MaintenanceTicketId == ticketId && pause.EndedAtUtc == null)
+            .OrderByDescending(pause => pause.StartedAtUtc)
+            .FirstOrDefaultAsync(cancellationToken);
+
     public void AddVendorLog(TicketVendorLog vendorLog) => db.TicketVendorLogs.Add(vendorLog);
+
+    public void AddSlaPause(TicketSlaPause pause) => db.TicketSlaPauses.Add(pause);
 
     public void AddStatusHistory(TicketStatusHistory history) => db.TicketStatusHistories.Add(history);
 

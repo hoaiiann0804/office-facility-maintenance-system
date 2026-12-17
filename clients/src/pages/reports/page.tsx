@@ -562,7 +562,7 @@ export function ReportsPage() {
       ───────────────────────────────────────────────────────────── */}
       {activeTab === "sla" && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
             <Card className="border-l-4 border-l-blue-500 shadow-sm">
               <CardContent className="p-4">
                 <div className="text-xs font-medium text-muted-foreground">Tổng Số Ticket</div>
@@ -607,6 +607,18 @@ export function ReportsPage() {
                 </div>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   Mục tiêu doanh nghiệp &ge; 90%
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card className="border-l-4 border-l-amber-500 shadow-sm">
+              <CardContent className="p-4">
+                <div className="text-xs font-medium text-muted-foreground">Pause chờ duyệt</div>
+                <div className="text-2xl font-bold mt-1 text-amber-600">
+                  {slaReport?.pendingPauseReviewCount ?? 0}
+                </div>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Chưa tính vào KPI SLA chính thức
                 </p>
               </CardContent>
             </Card>

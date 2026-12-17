@@ -11,7 +11,9 @@ public interface ITicketStatusChangeStore
 {
     Task<MaintenanceTicket?> GetForStatusChangeAsync(int ticketId, CancellationToken cancellationToken);
     Task<TicketVendorLog?> GetOpenVendorLogAsync(int ticketId, CancellationToken cancellationToken);
+    Task<TicketSlaPause?> GetOpenSlaPauseAsync(int ticketId, CancellationToken cancellationToken);
     void AddVendorLog(TicketVendorLog vendorLog);
+    void AddSlaPause(TicketSlaPause pause);
     void AddStatusHistory(TicketStatusHistory history);
     // Handler gọi đúng một lần sau khi gateway đã cập nhật Equipment. Adapter Equipment không
     // được tự SaveChanges; nếu mỗi module commit riêng, lỗi giữa chừng sẽ làm lệch trạng thái.

@@ -31,6 +31,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<BffSession> BffSessions => Set<BffSession>();
     public DbSet<Vendor> Vendors => Set<Vendor>();
     public DbSet<TicketVendorLog> TicketVendorLogs => Set<TicketVendorLog>();
+    public DbSet<TicketSlaPause> TicketSlaPauses => Set<TicketSlaPause>();
     public DbSet<SlaNotificationOutboxMessage> SlaNotificationOutboxMessages => Set<SlaNotificationOutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

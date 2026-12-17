@@ -46,6 +46,7 @@ export interface SlaComplianceResponse {
   nearBreachCount: number;
   breachedActiveCount: number;
   pausedCount: number;
+  pendingPauseReviewCount: number;
   metSlaCount: number;
   missedSlaCount: number;
   overallComplianceRate: number;

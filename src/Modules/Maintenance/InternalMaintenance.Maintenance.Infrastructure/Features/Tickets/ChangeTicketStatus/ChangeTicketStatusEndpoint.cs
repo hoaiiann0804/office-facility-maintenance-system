@@ -27,6 +27,8 @@ public sealed class ChangeTicketStatusEndpointRequest
     public string? VendorNote { get; set; }
     // [FIX G-01]: Chi phí sửa chữa thực tế của đối tác khi nhận thiết bị về (WaitingForVendor -> InProgress).
     public decimal? VendorRepairCost { get; set; }
+    public string? SlaPauseReasonCode { get; set; }
+    public string? SlaPauseReasonNote { get; set; }
 }
 
 /// <summary>
@@ -64,7 +66,9 @@ public static class ChangeTicketStatusEndpoint
                     user.GetRequiredUserId(),
                     user.GetRole(),
                     user.GetDepartmentId(),
-                    request.VendorRepairCost),
+                    request.VendorRepairCost,
+                    request.SlaPauseReasonCode,
+                    request.SlaPauseReasonNote),
                 cancellationToken);
 
             if (outcome.IsSuccess)
@@ -77,10 +81,17 @@ public static class ChangeTicketStatusEndpoint
                 {
                     try
                     {
+                        // Kết quả SLA của ticket vừa resolve còn tạm tính nếu có pause chờ review.
+                        // Hoãn email để không thông báo Met/Missed trước khi quản lý xác nhận dữ liệu.
+                        var hasPendingPauseReview = await db.TicketSlaPauses.AnyAsync(
+                            pause => pause.MaintenanceTicketId == id &&
+                                     pause.ReviewStatus == TicketSlaPauseReviewStatuses.Pending &&
+                                     pause.EndedAtUtc != null,
+                            cancellationToken);
                         var resolvedTicket = await db.MaintenanceTickets
                             .AsNoTracking()
                             .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
-                        if (resolvedTicket is not null)
+                        if (!hasPendingPauseReview && resolvedTicket is not null)
                         {
                             var isMet = resolvedTicket.SlaStatus == SlaPolicy.MetSLA;
                             await emailService.SendSlaResultAsync(resolvedTicket, isMet, cancellationToken);
@@ -88,7 +99,7 @@ public static class ChangeTicketStatusEndpoint
                     }
                     catch (Exception)
                     {
-                        // Bỏ qua lỗi gửi email kết quả SLA để không làm gián đoạn phản hồi HTTP 200 OK.
+                        // Ignore email delivery failures after the ticket transaction has committed.
                     }
                 }
 

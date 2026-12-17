@@ -92,6 +92,7 @@ public sealed class GetSlaComplianceReportHandler(
             NearBreachCount = data.NearBreachCount,
             BreachedActiveCount = data.BreachedActiveCount,
             PausedCount = data.PausedCount,
+            PendingPauseReviewCount = data.PendingPauseReviewCount,
             MetSlaCount = metSla,
             MissedSlaCount = missedSla,
             OverallComplianceRate = CalculateCompliance(metSla, finished),

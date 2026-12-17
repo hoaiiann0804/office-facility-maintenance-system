@@ -61,6 +61,7 @@ public sealed class EfTechnicianPerformanceReadStore(AppDbContext db) : ITechnic
                 WaitingForVendor = group.Count(ticket => ticket.Status == TicketStatuses.WaitingForVendor),
                 Resolved = group.Count(ticket => ticket.Status == TicketStatuses.Resolved),
                 Closed = group.Count(ticket => ticket.Status == TicketStatuses.Closed),
+                // Ticket còn pause Pending chưa có SLA cuối cùng; loại khỏi cả số Đạt và Trễ cho tới khi quản lý review.
                 // [FIX BÁO CÁO HIỆU SUẤT KTV - ĐỒNG BỘ SỐ LIỆU ĐẠT/TRỄ SLA VỚI PHIẾU ĐÃ XONG]:
                 // 1. Các ticket mới khi Resolve đã chốt SlaStatus = MetSLA hoặc MissedSLA.
                 // 2. Các ticket cũ trong DB (tạo/đóng trước migration AddSlaFields) có SlaStatus = "" hoặc "InSLA":
@@ -68,6 +69,7 @@ public sealed class EfTechnicianPerformanceReadStore(AppDbContext db) : ITechnic
                 //    đã hoàn tất (Resolved + Closed) đều được phân loại vào Đạt SLA hoặc Trễ SLA, không bị rơi về 0.
                 MetSla = group.Count(ticket =>
                     (ticket.Status == TicketStatuses.Resolved || ticket.Status == TicketStatuses.Closed) &&
+                    !ticket.SlaPauses.Any(pause => pause.ReviewStatus == TicketSlaPauseReviewStatuses.Pending && pause.EndedAtUtc != null) &&
                     (ticket.SlaStatus == SlaPolicy.MetSLA ||
                      (ticket.SlaStatus != SlaPolicy.MissedSLA &&
                       ticket.SlaStatus != SlaPolicy.Breached &&
@@ -76,6 +78,7 @@ public sealed class EfTechnicianPerformanceReadStore(AppDbContext db) : ITechnic
                        ticket.ResolvedAt.Value <= ticket.DueAt.Value)))),
                 MissedSla = group.Count(ticket =>
                     (ticket.Status == TicketStatuses.Resolved || ticket.Status == TicketStatuses.Closed) &&
+                    !ticket.SlaPauses.Any(pause => pause.ReviewStatus == TicketSlaPauseReviewStatuses.Pending && pause.EndedAtUtc != null) &&
                     (ticket.SlaStatus == SlaPolicy.MissedSLA ||
                      ticket.SlaStatus == SlaPolicy.Breached ||
                      (ticket.SlaStatus != SlaPolicy.MetSLA &&
@@ -83,14 +86,15 @@ public sealed class EfTechnicianPerformanceReadStore(AppDbContext db) : ITechnic
                       ticket.ResolvedAt.HasValue &&
                       ticket.ResolvedAt.Value > ticket.DueAt.Value))),
                 // [FIX MTTR]: Chỉ tính trên các ticket đã hoàn thành (Resolved/Closed) có ResolvedAt,
-                // đồng thời trừ đi thời gian tạm dừng chờ đối tác (TotalSlaPausedMinutes * 60 giây).
+                // đồng thời trừ đi thời gian tạm dừng chờ đối tác (ApprovedSlaPausedMinutes * 60 giây).
                 AverageResolutionSeconds = group
                     .Where(ticket =>
                         (ticket.Status == TicketStatuses.Resolved || ticket.Status == TicketStatuses.Closed) &&
+                        !ticket.SlaPauses.Any(pause => pause.ReviewStatus == TicketSlaPauseReviewStatuses.Pending && pause.EndedAtUtc != null) &&
                         ticket.ResolvedAt.HasValue)
                     .Average(ticket => (double?)(
-                        EF.Functions.DateDiffSecond(ticket.CreatedAt, ticket.ResolvedAt!.Value) > ticket.TotalSlaPausedMinutes * 60
-                            ? EF.Functions.DateDiffSecond(ticket.CreatedAt, ticket.ResolvedAt!.Value) - (ticket.TotalSlaPausedMinutes * 60)
+                        EF.Functions.DateDiffSecond(ticket.CreatedAt, ticket.ResolvedAt!.Value) > ticket.ApprovedSlaPausedMinutes * 60
+                            ? EF.Functions.DateDiffSecond(ticket.CreatedAt, ticket.ResolvedAt!.Value) - (ticket.ApprovedSlaPausedMinutes * 60)
                             : 0))
             });
 

@@ -14,10 +14,10 @@ namespace InternalMaintenance.Maintenance.Application;
 ///           -> Bước 1: Tải Ticket và thông tin thiết bị (`IEquipmentTicketContextReader`).
 ///           -> Bước 2: Kiểm tra quy tắc chuyển trạng thái qua Máy trạng thái `TicketWorkflowRules.CanTransition(oldStatus, newStatus)`.
 ///           -> Bước 3 (Xử lý nghiệp vụ theo từng trạng thái đích trên Domain Aggregate `MaintenanceTicket`):
-///              + `WaitingForVendor`: Kiểm tra Vendor đang hoạt động qua `IVendorDirectory.IsActiveAsync`, tạm dừng đồng hồ SLA
-///                (`ticket.SendToVendor`) và tạo bản ghi `TicketVendorLog` chốt phòng ban tại thời điểm gửi.
-///              + `WaitingForVendor -> InProgress`: Đóng `TicketVendorLog`, tính số phút tạm dừng (`PausedMinutes`)
-///                và cộng bù vào hạn SLA (`ticket.ReturnFromVendor`).
+///              + `WaitingForVendor`: Kiểm tra Vendor hoạt động, yêu cầu lý do pause, tạo ledger Pending
+///                cùng vendor log và tạm dừng SLA. Ticket được gửi vendor ngay, không chờ review.
+///              + `WaitingForVendor -> InProgress`: Đóng ledger/vendor log bằng thời gian server tính;
+///                cộng phút vào hạn SLA tạm tính để Manager/Admin review sau.
 ///              + `InProgress`: Bắt đầu xử lý (`ticket.Start`) và chuyển trạng thái thiết bị sang `UnderMaintenance`
 ///                qua `IEquipmentMaintenanceGateway.SetStatusAsync`.
 ///              + `Resolved`: Ghi nhận kết quả sửa chữa (`ticket.Resolve`) và chốt kết quả SLA (`MetSLA` / `Breached`).
@@ -64,6 +64,15 @@ public sealed class ChangeTicketStatusHandler(
         if (!TicketWorkflowRules.CanTransition(ticket.Status, newStatus))
             return Invalid($"Cannot change ticket from {ticket.Status} to {newStatus}");
 
+        // Người xác nhận vendor đã trả thiết bị phải tách khỏi technician đang xử lý;
+        // chỉ Admin/Manager mới đóng khoảng pause để đưa nó vào hàng chờ review.
+        if (ticket.Status == TicketStatuses.WaitingForVendor &&
+            newStatus == TicketStatuses.InProgress &&
+            command.ActorRole is not (UserRoles.Admin or UserRoles.Manager))
+        {
+            return TicketStatusChangeOutcome.Fail(TicketStatusChangeError.Forbidden, "Forbidden");
+        }
+
         if (newStatus == TicketStatuses.InProgress && ticket.AssignedTechnicianId is null)
             return Invalid("Ticket must be assigned before moving to InProgress");
 
@@ -76,6 +85,11 @@ public sealed class ChangeTicketStatusHandler(
 
         if (newStatus == TicketStatuses.Resolved && string.IsNullOrWhiteSpace(command.ResolutionNote))
             return Invalid("Resolution note is required when resolving a ticket");
+
+        if (newStatus != TicketStatuses.WaitingForVendor &&
+            (!string.IsNullOrWhiteSpace(command.SlaPauseReasonCode) ||
+             !string.IsNullOrWhiteSpace(command.SlaPauseReasonNote)))
+            return Invalid("SLA pause reason is only accepted when moving the ticket to WaitingForVendor");
 
         var cancellationReason = string.IsNullOrWhiteSpace(command.CancellationReason)
             ? command.Note
@@ -105,7 +119,30 @@ public sealed class ChangeTicketStatusHandler(
             if (!await vendorDirectory.IsActiveAsync(command.VendorId.Value, cancellationToken))
                 return Invalid("Vendor does not exist or is inactive");
 
+            if (await store.GetOpenSlaPauseAsync(ticket.Id, cancellationToken) is not null)
+                return TicketStatusChangeOutcome.Fail(
+                    TicketStatusChangeError.Conflict,
+                    "Ticket đã có một khoảng tạm dừng SLA đang mở.");
+
+            TicketSlaPause pause;
+            try
+            {
+                pause = TicketSlaPause.Start(
+                    ticket.Id,
+                    command.SlaPauseReasonCode,
+                    command.SlaPauseReasonNote,
+                    command.ActorUserId,
+                    changedAt);
+            }
+            catch (ArgumentException exception)
+            {
+                return Invalid(exception.Message);
+            }
+
+            // Business cho phép gửi vendor ngay; đồng hồ SLA dừng từ mốc dispatch, còn thời lượng chỉ chốt
+            // khi thiết bị quay về. Ledger, vendor log và status history được ghi cùng một lần commit.
             ticket.SendToVendor(changedAt);
+            store.AddSlaPause(pause);
             store.AddVendorLog(new TicketVendorLog
             {
                 MaintenanceTicketId = ticket.Id,
@@ -128,18 +165,29 @@ public sealed class ChangeTicketStatusHandler(
                 return Invalid("Vendor repair cost cannot be negative");
 
             var activeLog = await store.GetOpenVendorLogAsync(ticket.Id, cancellationToken);
-            var pausedMinutes = 0;
+            var activePause = await store.GetOpenSlaPauseAsync(ticket.Id, cancellationToken);
+            var pausedMinutes = activePause?.Close(changedAt) ?? 0;
             if (activeLog is not null)
             {
                 activeLog.ActualReturnDate = changedAt;
-                activeLog.PausedMinutes = Math.Max(
-                    0,
-                    (int)Math.Round((changedAt - activeLog.DispatchedAt).TotalMinutes, MidpointRounding.AwayFromZero));
+                // Ledger là nguồn tính phút pause mới; log vendor giữ cùng con số để báo cáo không lệch.
+                activeLog.PausedMinutes = activePause is null
+                    ? Math.Max(0, (int)Math.Round(
+                        (changedAt - activeLog.DispatchedAt).TotalMinutes,
+                        MidpointRounding.AwayFromZero))
+                    : pausedMinutes;
                 activeLog.RepairCost = command.VendorRepairCost;
-                pausedMinutes = activeLog.PausedMinutes;
+                if (activePause is null)
+                    pausedMinutes = activeLog.PausedMinutes;
             }
 
             ticket.ReturnFromVendor(changedAt, pausedMinutes);
+            if (activePause is null && pausedMinutes > 0)
+            {
+                // Ticket đang chờ vendor từ trước migration chưa có ledger; giữ cách tính cũ
+                // và coi khoảng lịch sử này là đã xác nhận để không làm đổi KPI đột ngột.
+                ticket.ApproveVendorSlaPause(pausedMinutes);
+            }
         }
         else if (newStatus == TicketStatuses.InProgress)
         {

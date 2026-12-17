@@ -32,6 +32,7 @@ export interface MaintenanceTicket {
   slaStatus?: SlaStatus | null;
   slaPausedAt?: string | null;
   totalSlaPausedMinutes?: number;
+  approvedSlaPausedMinutes?: number;
 
   vendorLogs?: TicketVendorLog[];
 
@@ -52,9 +53,45 @@ export interface TicketVendorLog {
   createdAt: string;
 }
 
+export type TicketSlaPauseReasonCode =
+  "VendorInspection" | "VendorQuote" | "VendorParts" | "VendorRepair" | "Other";
+
+export type TicketSlaPauseReviewStatus = "Pending" | "Approved" | "Rejected";
+
+export interface TicketSlaPause {
+  id: number;
+  maintenanceTicketId: number;
+  reasonCode: TicketSlaPauseReasonCode;
+  reasonNote: string;
+  startedAtUtc: string;
+  endedAtUtc: string | null;
+  durationMinutes: number | null;
+  requestedByUserId: number;
+  requestedByUserName: string;
+  reviewStatus: TicketSlaPauseReviewStatus;
+  reviewedByUserId: number | null;
+  reviewedByUserName: string | null;
+  reviewedAtUtc: string | null;
+  reviewNote: string | null;
+}
+
+export interface PendingTicketSlaPauseReview extends Omit<
+  TicketSlaPause,
+  "reviewedByUserId" | "reviewedByUserName" | "reviewedAtUtc" | "reviewNote"
+> {
+  ticketCode: string;
+  ticketTitle: string;
+  ticketStatus: TicketStatus;
+  priority: TicketPriority;
+  dueAt: string | null;
+  endedAtUtc: string;
+  durationMinutes: number;
+}
+
 export interface MaintenanceTicketDetail extends MaintenanceTicket {
   comments: TicketComment[];
   history: TicketHistoryItem[];
+  slaPauses?: TicketSlaPause[];
 }
 
 export interface TicketComment {
@@ -141,6 +178,8 @@ export interface ChangeTicketStatusRequest {
   vendorNote?: string;
   // [FIX G-01]: Chi phí sửa chữa thực tế của đối tác khi nhận lại thiết bị từ Vendor.
   vendorRepairCost?: number | null;
+  slaPauseReasonCode?: TicketSlaPauseReasonCode;
+  slaPauseReasonNote?: string;
 }
 
 export interface CreateTicketCommentRequest {

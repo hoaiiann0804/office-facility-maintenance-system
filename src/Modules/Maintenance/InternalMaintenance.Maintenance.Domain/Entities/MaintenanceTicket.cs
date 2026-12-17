@@ -45,12 +45,16 @@ public class MaintenanceTicket
     // Thông tin tạm dừng SLA khi gửi Vendor
     public DateTime? SlaPausedAt { get; private set; }
     public int TotalSlaPausedMinutes { get; private set; }
+    // Chỉ phút đã được Manager/Admin duyệt mới được dùng làm KPI chính thức.
+    // TotalSlaPausedMinutes vẫn gồm cả phút Pending để DueAt tạm tính ổn định.
+    public int ApprovedSlaPausedMinutes { get; private set; }
 
     public ICollection<TicketStatusHistory> StatusHistories { get; set; } = new List<TicketStatusHistory>();
     public ICollection<TicketComment> Comments { get; set; } = new List<TicketComment>();
     // Không giữ collection attachment: module Attachments truy vấn theo MaintenanceTicketId
     // qua DbSet, còn FK một chiều được cấu hình tại persistence để Domain không phụ thuộc module đó.
     public ICollection<TicketVendorLog> VendorLogs { get; set; } = new List<TicketVendorLog>();
+    public ICollection<TicketSlaPause> SlaPauses { get; set; } = new List<TicketSlaPause>();
 
     // Tạo ticket qua factory để DueAt và trạng thái SLA khởi tạo đồng bộ với priority.
     public static MaintenanceTicket Create(
@@ -151,6 +155,8 @@ public class MaintenanceTicket
         if (pausedMinutes < 0)
             throw new ArgumentOutOfRangeException(nameof(pausedMinutes));
 
+        // Cộng tạm vào DueAt ngay khi nhận lại thiết bị để công việc tiếp tục không phải chờ review.
+        // ApprovedSlaPausedMinutes chỉ tăng sau khi quản lý xác nhận; nếu bị từ chối, phần cộng tạm sẽ được gỡ.
         TotalSlaPausedMinutes += pausedMinutes;
         if (DueAt.HasValue)
             DueAt = DueAt.Value.AddMinutes(pausedMinutes);
@@ -159,6 +165,42 @@ public class MaintenanceTicket
         SlaStatus = DueAt.HasValue
             ? SlaPolicy.GetActiveStatus(DueAt.Value, actualReturnAt)
             : SlaPolicy.InSLA;
+    }
+
+    /// <summary>
+    /// Duyệt xác nhận khoảng pause đã được cộng tạm lúc vendor trả thiết bị.
+    /// Không cộng DueAt lần nữa để tránh kéo dài SLA hai lần.
+    /// </summary>
+    public void ApproveVendorSlaPause(int pausedMinutes)
+    {
+        if (pausedMinutes < 0)
+            throw new ArgumentOutOfRangeException(nameof(pausedMinutes));
+        ApprovedSlaPausedMinutes = checked(ApprovedSlaPausedMinutes + pausedMinutes);
+    }
+
+    /// <summary>
+    /// Từ chối thì coi khoảng chờ vendor là thời gian SLA đã chạy: gỡ phần cộng tạm,
+    /// rồi tính lại trạng thái theo hạn gốc đã khôi phục.
+    /// </summary>
+    public void RejectVendorSlaPause(int pausedMinutes, DateTime reviewedAt)
+    {
+        if (pausedMinutes < 0 || pausedMinutes > TotalSlaPausedMinutes)
+            throw new ArgumentOutOfRangeException(nameof(pausedMinutes));
+
+        TotalSlaPausedMinutes -= pausedMinutes;
+        if (DueAt.HasValue)
+            DueAt = DueAt.Value.AddMinutes(-pausedMinutes);
+
+        NearBreachNotifiedAt = null;
+        BreachedNotifiedAt = null;
+        EscalatedNotifiedAt = null;
+
+        if (DueAt.HasValue && ResolvedAt.HasValue)
+            SlaStatus = ResolvedAt.Value <= DueAt.Value ? SlaPolicy.MetSLA : SlaPolicy.MissedSLA;
+        else if (Status == TicketStatuses.WaitingForVendor)
+            SlaStatus = SlaPolicy.Paused;
+        else if (TicketWorkflowRules.SlaTrackedStatuses.Contains(Status) && DueAt.HasValue)
+            SlaStatus = SlaPolicy.GetActiveStatus(DueAt.Value, reviewedAt);
     }
 
     public void Start(DateTime startedAt)

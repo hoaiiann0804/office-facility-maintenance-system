@@ -18,6 +18,7 @@ public sealed record SlaComplianceReadResult(
     int NearBreachCount,
     int BreachedActiveCount,
     int PausedCount,
+    int PendingPauseReviewCount,
     int MetSlaCount,
     int MissedSlaCount,
     IReadOnlyCollection<SlaPriorityReadRow> PriorityRows,
