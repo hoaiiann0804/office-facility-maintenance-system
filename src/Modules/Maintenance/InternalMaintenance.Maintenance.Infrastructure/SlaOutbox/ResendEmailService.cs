@@ -1,4 +1,6 @@
 using System.Net.Http.Headers;
+using System.Net;
+using System.Net.Mail;
 using System.Text;
 using System.Text.Json;
 using InternalMaintenance.Maintenance.Domain;
@@ -30,17 +32,23 @@ public class ResendEmailService : IEmailService
     private readonly ResendOptions _options;
     private readonly ILogger<ResendEmailService> _logger;
     private readonly IIdentityUserDirectory _identityUserDirectory;
+    private readonly EmailDeliveryOptions _deliveryOptions;
+    private readonly SmtpOptions _smtpOptions;
 
     public ResendEmailService(
         IHttpClientFactory httpClientFactory,
         IOptions<ResendOptions> options,
         ILogger<ResendEmailService> logger,
-        IIdentityUserDirectory identityUserDirectory)
+        IIdentityUserDirectory identityUserDirectory,
+        IOptions<EmailDeliveryOptions> deliveryOptions,
+        IOptions<SmtpOptions> smtpOptions)
     {
         _httpClientFactory = httpClientFactory;
         _options = options.Value;
         _logger = logger;
         _identityUserDirectory = identityUserDirectory;
+        _deliveryOptions = deliveryOptions.Value;
+        _smtpOptions = smtpOptions.Value;
     }
 
     private static string FormatVnTime(DateTime? dt)
@@ -79,6 +87,17 @@ public class ResendEmailService : IEmailService
         {
             // Không coi thiếu địa chỉ nhận là gửi thành công; outbox cần lưu lại lỗi để quản trị viên bổ sung email.
             throw new PermanentEmailDeliveryException("The SLA email has no recipient address.");
+        }
+
+        if (string.Equals(_deliveryOptions.Provider, "Smtp", StringComparison.OrdinalIgnoreCase))
+        {
+            await SendViaSmtpAsync(validRecipients, subject, bodyHtml, cancellationToken);
+            return;
+        }
+
+        if (!string.Equals(_deliveryOptions.Provider, "Resend", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"Unsupported email provider '{_deliveryOptions.Provider}'.");
         }
 
         if (string.IsNullOrWhiteSpace(_options.ApiKey))
@@ -187,6 +206,32 @@ public class ResendEmailService : IEmailService
         var statusDetails = lastHttpStatus is null ? string.Empty : $" (last HTTP status: {lastHttpStatus})";
         throw new HttpRequestException(
             $"Resend did not accept the email after transient delivery attempts{statusDetails}.");
+    }
+
+    private async Task SendViaSmtpAsync(
+        string[] recipients,
+        string subject,
+        string bodyHtml,
+        CancellationToken cancellationToken)
+    {
+        using var message = new MailMessage
+        {
+            From = new MailAddress(_smtpOptions.FromAddress!, _smtpOptions.FromName),
+            Subject = subject,
+            Body = bodyHtml,
+            IsBodyHtml = true
+        };
+        foreach (var recipient in recipients) message.To.Add(recipient);
+
+        using var client = new SmtpClient(_smtpOptions.Host!, _smtpOptions.Port)
+        {
+            EnableSsl = _smtpOptions.EnableSsl
+        };
+        if (!string.IsNullOrWhiteSpace(_smtpOptions.Username))
+            client.Credentials = new NetworkCredential(_smtpOptions.Username, _smtpOptions.Password);
+
+        await client.SendMailAsync(message, cancellationToken);
+        _logger.LogInformation("Successfully dispatched email to {RecipientCount} recipient(s) via SMTP", recipients.Length);
     }
 
     private static async Task<bool> IsConcurrentIdempotentRequestAsync(
