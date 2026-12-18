@@ -261,13 +261,13 @@ public class ResendEmailService : IEmailService
                 ? await _identityUserDirectory.FindEmailAsync(ticket.AssignedTechnicianId.Value, cancellationToken)
                 : null)
             ?? _options.FallbackTechnicianEmail
-            ?? _options.FallbackManagerEmail;
+            ?? _options.OperationsEmail;
 
         var subject = $"[CẢNH BÁO SLA] Ticket #{ticket.TicketCode} sắp trễ hạn xử lý";
         var body = $@"
             <div style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>
                 <h3 style='color: #ea580c; border-bottom: 2px solid #ea580c; padding-bottom: 8px;'>⚠️ Cảnh Báo Hạn Chót SLA</h3>
-                <p>Kính gửi Kỹ thuật viên / Quản lý,</p>
+                <p>Kính gửi Kỹ thuật viên phụ trách,</p>
                 <p>Ticket <b>#{ticket.TicketCode}</b> - <i>{ticket.Title}</i> đang tiến gần đến hạn chót cam kết SLA.</p>
                 <table style='width: 100%; max-width: 500px; border-collapse: collapse; margin: 16px 0;'>
                     <tr style='background: #f8fafc;'><td style='padding: 8px; font-weight: bold;'>Mã Ticket:</td><td style='padding: 8px;'>{ticket.TicketCode}</td></tr>
@@ -300,6 +300,14 @@ public class ResendEmailService : IEmailService
             {
                 recipients.Add(techEmail.Trim());
             }
+            else if (!string.IsNullOrWhiteSpace(_options.FallbackTechnicianEmail))
+            {
+                recipients.Add(_options.FallbackTechnicianEmail.Trim());
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(_options.FallbackTechnicianEmail))
+        {
+            recipients.Add(_options.FallbackTechnicianEmail.Trim());
         }
 
         // 2. Quản lý phòng ban (FallbackManagerEmail)
@@ -308,10 +316,10 @@ public class ResendEmailService : IEmailService
             recipients.Add(_options.FallbackManagerEmail.Trim());
         }
 
-        // 3. Fallback an toàn về Admin nếu cả 2 đối tượng trên đều chưa có
-        if (recipients.Count == 0 && !string.IsNullOrWhiteSpace(_options.FallbackAdminEmail))
+        // Admin chỉ nhận escalation; dùng mailbox vận hành khi chưa cấu hình Manager.
+        if (string.IsNullOrWhiteSpace(_options.FallbackManagerEmail) && !string.IsNullOrWhiteSpace(_options.OperationsEmail))
         {
-            recipients.Add(_options.FallbackAdminEmail.Trim());
+            recipients.Add(_options.OperationsEmail.Trim());
         }
 
         var subject = $"[VI PHẠM SLA] Ticket #{ticket.TicketCode} ĐÃ QUÁ HẠN XỬ LÝ";
@@ -341,8 +349,16 @@ public class ResendEmailService : IEmailService
         var technicianName = ticket.AssignedTechnicianId.HasValue
             ? await _identityUserDirectory.FindDisplayNameAsync(ticket.AssignedTechnicianId.Value, cancellationToken)
             : null;
-        var recipient = _options.FallbackAdminEmail
-            ?? _options.FallbackManagerEmail;
+        var recipients = new[]
+            {
+                _options.FallbackManagerEmail,
+                _options.FallbackAdminEmail,
+                _options.OperationsEmail
+            }
+            .Where(email => !string.IsNullOrWhiteSpace(email))
+            .Select(email => email!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
 
         var subject = $"[LEO THANG KHẨN CẤP] Ticket #{ticket.TicketCode} vi phạm SLA nghiêm trọng";
         var body = $@"
@@ -361,7 +377,7 @@ public class ResendEmailService : IEmailService
                 <p style='font-size: 12px; color: #64748b;'>Hệ thống Quản lý Bảo trì Thiết bị Văn phòng</p>
             </div>";
 
-        await SendEmailAsync(recipient, subject, body, idempotencyKey, cancellationToken);
+        await SendEmailAsync(recipients, subject, body, idempotencyKey, cancellationToken);
     }
 
     public async Task SendSlaResultAsync(MaintenanceTicket ticket, bool isMet, CancellationToken cancellationToken = default)

@@ -10,6 +10,7 @@ public class ResendOptions
     public string? FallbackAdminEmail { get; set; } = "admin@shopmini.io.vn";
     public string? FallbackManagerEmail { get; set; } = "manager@shopmini.io.vn";
     public string? FallbackTechnicianEmail { get; set; } = "technician@shopmini.io.vn";
+    public string? OperationsEmail { get; set; }
 }
 
 public sealed class EmailDeliveryOptions
