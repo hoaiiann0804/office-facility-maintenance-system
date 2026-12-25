@@ -43,6 +43,7 @@ public static class MaintenanceModuleRegistration
         services.AddScoped<GetTicketCommentsHandler>();
         services.AddScoped<GetTicketHistoryHandler>();
         services.AddScoped<GetMaintenanceDashboardHandler>();
+        services.AddScoped<IDashboardSlaReader, DashboardSlaReader>();
 
         // Public Read Ports & Thin Façades
         services.AddScoped<IMaintenanceTicketReader>(sp =>

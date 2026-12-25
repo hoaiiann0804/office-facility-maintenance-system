@@ -30,6 +30,7 @@ public static class DashboardEndpoints
 
         group.MapGet("summary", async (
             IMaintenanceDashboardReader maintenanceReader,
+            IDashboardSlaReader slaReader,
             IEquipmentDashboardReader equipmentReader,
             IOrganizationDirectory organizationDirectory,
             IIdentityUserDirectory identityDirectory,
@@ -46,6 +47,10 @@ public static class DashboardEndpoints
                 organizationDirectory,
                 cancellationToken);
             var tickets = await maintenanceReader.GetAsync(ticketScope, cancellationToken);
+            // Hai thẻ SLA giữ phạm vi danh sách ticket, khác phạm vi tổng quan của Dashboard.
+            var sla = await slaReader.GetAsync(new MaintenanceTicketActor(
+                currentUserService.UserId, currentUserService.Role, currentUserService.DepartmentId),
+                cancellationToken);
             var equipment = await equipmentReader.GetAsync(
                 currentUserService.DepartmentId, equipmentRestricted, cancellationToken);
             var technicianCount = await identityDirectory.CountUsersInRoleAsync(
@@ -54,6 +59,7 @@ public static class DashboardEndpoints
 
             return Results.Ok(new DashboardSummaryResponse
             {
+                Sla = sla,
                 TotalTickets = tickets.TotalTickets,
                 OpenTickets = tickets.OpenTickets,
                 ResolvedTickets = tickets.ResolvedTickets,

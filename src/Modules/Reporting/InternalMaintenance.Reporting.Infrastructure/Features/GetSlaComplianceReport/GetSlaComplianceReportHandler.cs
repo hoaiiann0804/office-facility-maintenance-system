@@ -102,6 +102,6 @@ public sealed class GetSlaComplianceReportHandler(
     }
 
     private static double CalculateCompliance(int met, int finished) =>
-        finished > 0 ? Math.Round((double)met / finished * 100, 1) : 100.0;
+        SlaComplianceRate.Calculate(met, finished) ?? 100.0; // Preserve the existing report contract.
 }
 

@@ -1,10 +1,8 @@
-import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { appRoutes } from "@/shared/config/routes";
 import { useTicketsQuery } from "@/features/tickets/api/use-tickets-query";
 import { useDashboardSummaryQuery } from "@/features/dashboard/api/use-dashboard-summary-query";
 import { useDashboardChartsQuery } from "@/features/dashboard/api/use-dashboard-charts-query";
-import { calculateSlaInfo } from "@/features/tickets/lib/sla-utils";
 import { TicketSlaBadge } from "@/features/tickets/components/ticket-sla-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -44,39 +42,13 @@ import { formatDateTime } from "@/shared/lib/date-utils";
 const CHART_COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899"];
 
 export function DashboardPage() {
-  const { data: summary, isLoading: isSummaryLoading } = useDashboardSummaryQuery();
+  const { data: summary, isLoading: isSummaryLoading, isError } = useDashboardSummaryQuery();
   const { data: charts, isLoading: isChartsLoading } = useDashboardChartsQuery();
-  const { data: ticketsPage, isLoading: isTicketsLoading } = useTicketsQuery({ pageSize: 100 });
-
-  const allTickets = useMemo(() => ticketsPage?.items ?? [], [ticketsPage?.items]);
-  const recentTickets = useMemo(() => allTickets.slice(0, 6), [allTickets]);
-
-  const slaMetrics = useMemo(() => {
-    let overdueCount = 0;
-    let metSlaCount = 0;
-    let missedSlaCount = 0;
-
-    for (const t of allTickets) {
-      const info = calculateSlaInfo(t);
-      if (info.isBreached) {
-        overdueCount++;
-      }
-      if (info.statusType === "MetSLA") {
-        metSlaCount++;
-      } else if (info.statusType === "MissedSLA") {
-        missedSlaCount++;
-      }
-    }
-
-    const totalFinalized = metSlaCount + missedSlaCount;
-    const complianceRate =
-      totalFinalized > 0 ? Math.round((metSlaCount / totalFinalized) * 100) : 100;
-
-    return {
-      overdueCount,
-      complianceRate,
-    };
-  }, [allTickets]);
+  const { data: ticketsPage, isLoading: isTicketsLoading } = useTicketsQuery({ pageSize: 6 });
+  const recentTickets = ticketsPage?.items ?? [];
+  const sla = isError ? undefined : summary?.sla;
+  const unavailable = isSummaryLoading ? "Đang tải…" : "Lỗi tải SLA";
+  const rate = sla?.complianceRate;
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -183,9 +155,17 @@ export function DashboardPage() {
             <div>
               <p className="text-xs font-medium text-muted-foreground uppercase">Tỷ lệ đạt SLA</p>
               <h3 className="text-2xl font-bold mt-1 text-emerald-600 dark:text-emerald-400">
-                {isTicketsLoading ? "..." : `${slaMetrics.complianceRate}%`}
+                {!sla
+                  ? unavailable
+                  : rate == null
+                    ? "Chưa có kết quả"
+                    : `${rate.toLocaleString("vi-VN")}%`}
               </h3>
-              <p className="text-[11px] text-muted-foreground mt-1">Tỷ lệ tuân thủ SLA</p>
+              <p className="text-[11px] text-muted-foreground mt-1">
+                {sla
+                  ? `${sla.metSlaCount}/${sla.metSlaCount + sla.missedSlaCount} phiếu đạt · ${sla.pendingPauseReviewCount} chờ duyệt`
+                  : "Phiếu trong phạm vi của bạn"}
+              </p>
             </div>
             <div className="w-11 h-11 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
               <ShieldCheck className="h-5 w-5" />
@@ -199,9 +179,11 @@ export function DashboardPage() {
             <div>
               <p className="text-xs font-medium text-muted-foreground uppercase">Quá hạn SLA</p>
               <h3 className="text-2xl font-bold mt-1 text-destructive">
-                {isTicketsLoading ? "..." : slaMetrics.overdueCount}
+                {sla?.breachedActiveCount ?? unavailable}
               </h3>
-              <p className="text-[11px] text-muted-foreground mt-1">Ticket quá hạn SLA</p>
+              <p className="text-[11px] text-muted-foreground mt-1">
+                Phiếu đang xử lý, trừ phiếu chờ duyệt SLA
+              </p>
             </div>
             <div className="w-11 h-11 rounded-xl bg-destructive/10 text-destructive flex items-center justify-center shrink-0">
               <AlertTriangle className="h-5 w-5 animate-pulse" />

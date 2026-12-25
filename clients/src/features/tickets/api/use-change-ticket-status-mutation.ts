@@ -18,6 +18,7 @@ export function useChangeTicketStatusMutation(ticketId: number | null) {
       return changeTicketStatus(ticketId, payload);
     },
     onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       await queryClient.invalidateQueries({ queryKey: ["tickets"] });
       await queryClient.invalidateQueries({ queryKey: ["tickets", ticketId] });
     },

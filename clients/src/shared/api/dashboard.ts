@@ -1,6 +1,13 @@
 import { http } from "./http";
 
 export interface DashboardSummaryResponse {
+  sla: {
+    metSlaCount: number;
+    missedSlaCount: number;
+    breachedActiveCount: number;
+    pendingPauseReviewCount: number;
+    complianceRate: number | null;
+  };
   totalTickets: number;
   openTickets: number;
   resolvedTickets: number;

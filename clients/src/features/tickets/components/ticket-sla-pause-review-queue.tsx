@@ -58,6 +58,7 @@ export function TicketSlaPauseReviewQueue() {
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["ticketSlaPauseReviews"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard", "summary"] }),
         queryClient.invalidateQueries({ queryKey: ["tickets"] }),
         queryClient.invalidateQueries({ queryKey: ["reports"] }),
       ]);

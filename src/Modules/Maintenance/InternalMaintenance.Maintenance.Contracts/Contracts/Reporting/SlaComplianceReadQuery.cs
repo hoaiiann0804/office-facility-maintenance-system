@@ -1,5 +1,11 @@
 namespace InternalMaintenance.Maintenance.Contracts.Reporting;
 
+public static class SlaComplianceRate
+{
+    public static double? Calculate(int met, int finished) =>
+        finished > 0 ? Math.Round((double)met / finished * 100, 1) : null;
+}
+
 /// <summary>Tiêu chí đọc SLA từ Reporting, bao gồm phạm vi quyền đã được xác định ở module gọi.</summary>
 public sealed record SlaComplianceReadQuery(
     DateTime? FromDate,
